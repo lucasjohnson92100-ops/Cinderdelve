@@ -1617,8 +1617,13 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
   function imgWalk(src, topFrac, dir, amp) {
     var w = src.width, h = src.height, c = mkCanvas(w, h), x = c.getContext("2d"), top = Math.round(h * topFrac), a = dir === 1 ? amp : -amp;
     x.imageSmoothingEnabled = false;
-    x.drawImage(src, 0, top, w / 2, h - top, -a, top, w / 2, h - top);
-    x.drawImage(src, w / 2, top, w / 2, h - top, w / 2 + a, top, w / 2, h - top);
+    var half = Math.floor(w / 2);
+    for (var y = top; y < h; y++) {
+      var progress = (y - top) / Math.max(1, h - top - 1);
+      var stride = Math.round(a * progress * progress);
+      x.drawImage(src, 0, y, half, 1, -stride, y, half, 1);
+      x.drawImage(src, half, y, w - half, 1, half + stride, y, w - half, 1);
+    }
     x.drawImage(src, 0, 0, w, top, 0, 0, w, top);
     return c;
   }
@@ -2049,8 +2054,14 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     cv.width = NS; cv.height = NS;
     var x = cv.getContext("2d");
     x.clearRect(0, 0, NS, NS);
-    if (GFX === "toon") { x.imageSmoothingEnabled = true; x.drawImage(sp.h, 0, 0, NS, NS); }
-    else { x.imageSmoothingEnabled = !!sp.smooth; x.drawImage(sp.native ? sp.ph : sp.c, 0, 0, NS, NS); }
+    var image = GFX === "toon" ? sp.h : (sp.native ? sp.ph : sp.c);
+    var ratio = NS / Math.max(image.width, image.height);
+    var width = Math.max(1, Math.round(image.width * ratio));
+    var height = Math.max(1, Math.round(image.height * ratio));
+    x.imageSmoothingEnabled = ratio < 1 || !!sp.smooth || GFX === "toon";
+    if (x.imageSmoothingEnabled) x.imageSmoothingQuality = "high";
+    cv.style.imageRendering = x.imageSmoothingEnabled ? "auto" : "pixelated";
+    x.drawImage(image, Math.floor((NS - width) / 2), Math.floor((NS - height) / 2), width, height);
   }
   function epx(src) {
     var w = src.width, h = src.height, sd = src.getContext("2d").getImageData(0, 0, w, h).data;
@@ -3676,6 +3687,9 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       var c = document.createElement("canvas"), PD = opt.pad ? PAD : null; c.width = opt.w || N * S + (PD ? (PD[0] + PD[2]) * S : 0); c.height = opt.h || N * S + (PD ? (PD[1] + PD[3]) * S : 0);
       var x = c.getContext("2d"); if (PD) { x.translate(PD[0] * S, PD[1] * S); c._pad = PD; } x.scale(opt.k || S, opt.k || S); if (!opt.raw) { x.translate(32, 0); x.scale(0.86, 0.86); x.translate(-32, 11.5); } x.lineJoin = "round"; x.lineCap = "round";
       var g = { c: c, x: x };
+      var daylight = x.createLinearGradient(10, 2, 48, 58);
+      daylight.addColorStop(0, "rgba(255,242,214,0.20)");
+      daylight.addColorStop(0.65, "rgba(255,242,214,0)");
       g.paint = function (p, col, o) {
         o = o || {};
         x.save();
@@ -3685,10 +3699,10 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
           x.fillStyle = dark(col); x.fill(p);                       // ombre
           var d = o.s || 1.9;
           x.translate(-d, -d * 1.1); x.fillStyle = col; x.fill(p);   // zone éclairée (décalée vers le haut-gauche)
-          if (!o.nohl) { x.translate(d * 0.9, d * 0.95); x.globalAlpha = 0.5; x.fillStyle = lite(col); x.save(); x.scale(0.62, 0.62); x.translate(5, 5); x.fill(p); x.restore(); }
+          if (!o.nohl) { x.fillStyle = daylight; x.fill(p); }
           x.restore();
         }
-        if (o.lw !== 0) { x.lineWidth = o.lw || 1.5; x.strokeStyle = o.oc || OUT; x.stroke(p); }
+        if (o.lw !== 0) { x.lineWidth = o.lw || 1.25; x.strokeStyle = o.oc || OUT; x.stroke(p); }
         x.restore();
       };
       g.E = function (cx, cy, rx, ry, col, o) { var p = new Path2D(); p.ellipse(cx, cy, rx, ry, (o && o.rot) || 0, 0, 6.2832); g.paint(p, col, o); };
@@ -3696,7 +3710,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       g.Bz = function (fn, col, o) { var p = new Path2D(); fn(p); p.closePath(); g.paint(p, col, o); };
       g.RR = function (x0, y0, w, h, r, col, o) { var p = new Path2D(); p.roundRect(x0, y0, w, h, r); g.paint(p, col, o); };
       g.L = function (x1, y1, x2, y2, w, col, oc) {
-        x.save(); x.lineWidth = w + 2.4; x.strokeStyle = oc || OUT; x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke();
+        x.save(); x.lineWidth = w + 1.8; x.strokeStyle = oc || OUT; x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke();
         x.lineWidth = w; x.strokeStyle = col; x.stroke();
         x.lineWidth = Math.max(0.6, w * 0.3); x.strokeStyle = lite(col, 0.5); x.beginPath(); x.moveTo(x1 - w * 0.12, y1 - w * 0.12); x.lineTo(x2 - w * 0.12, y2 - w * 0.12); x.stroke();
         x.restore();
@@ -3805,13 +3819,13 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     function rust(g, cx, cy, R) { atop(g, function () { for (var i = 0; i < 4; i++) smear(g, cx - 4 + R() * 8, cy - 2 + R() * 4, 0.7 + R() * 1, 0.6 + R() * 0.8, "0.6", "150,74,30"); g.x.strokeStyle = "rgba(20,10,20,0.6)"; g.x.lineWidth = 0.5; g.x.beginPath(); g.x.moveTo(cx - 3, cy - 1); g.x.lineTo(cx + 1, cy + 1.4); g.x.stroke(); }); }
     function grimeFace(g, R, id) {
       atop(g, function () {
-        smear(g, 22 + R() * 3, 26 + R() * 3, 2.8, 1.8, "0.3"); smear(g, 40 + R() * 3, 25 + R() * 3, 2.4, 1.6, "0.28"); smear(g, 30 + R() * 6, 10 + R() * 4, 2.4, 1.2, "0.16");
+        smear(g, 22 + R() * 3, 26 + R() * 3, 2.8, 1.8, "0.15"); smear(g, 40 + R() * 3, 25 + R() * 3, 2.4, 1.6, "0.14"); smear(g, 30 + R() * 6, 10 + R() * 4, 2.4, 1.2, "0.08");
         for (var i = 0; i < 10; i++) g.dot(27 + R() * 10, 30 + R() * 4, 0.35, "rgba(30,20,20,0.45)");     // barbe de trois jours
         if (R() < 0.55) { var pc = R() < 0.5 ? "rgba(170,20,28,0.75)" : "rgba(20,14,30,0.75)"; [[21.4, 22], [42.6, 22]].forEach(function (c) { g.x.fillStyle = pc; g.x.beginPath(); g.x.moveTo(c[0] - 3, c[1]); g.x.lineTo(c[0] + 3, c[1] - 0.6); g.x.lineTo(c[0] + 2.4, c[1] + 1.2); g.x.lineTo(c[0] - 2.6, c[1] + 1.6); g.x.fill(); g.x.beginPath(); g.x.moveTo(c[0] - 2.6, c[1] + 2.4); g.x.lineTo(c[0] + 2.4, c[1] + 2); g.x.lineTo(c[0] + 2, c[1] + 3.4); g.x.lineTo(c[0] - 2.2, c[1] + 3.6); g.x.fill(); }); }
       });
       if (R() < 0.6) { var px = R() < 0.5 ? 22 : 40, py = 9 + R() * 4; g.RR(px - 3.4, py - 1, 6.8, 2.2, 0.6, "#e8d4b0", { flat: 1, lw: 0.8 }); g.RR(px - 1.1, py - 3.3, 2.2, 6.8, 0.6, "#e8d4b0", { flat: 1, lw: 0.8 }); g.dot(px, py + 0.1, 0.5, "#a8202a"); }   // pansement
     }
-    function speckle(g, R) { atop(g, function () { for (var i = 0; i < 70; i++) { g.x.fillStyle = "rgba(" + (R() < 0.5 ? "25,15,10" : "255,240,220") + "," + (0.08 + R() * 0.14).toFixed(2) + ")"; g.x.fillRect(R() * 64, R() * 64, 0.5 + R() * 0.8, 0.5 + R() * 0.8); } }); }
+    function speckle(g, R) { atop(g, function () { for (var i = 0; i < 22; i++) { g.x.fillStyle = "rgba(" + (R() < 0.5 ? "25,15,10" : "255,240,220") + "," + (0.08 + R() * 0.14).toFixed(2) + ")"; g.x.fillRect(R() * 64, R() * 64, 0.5 + R() * 0.8, 0.5 + R() * 0.8); } }); }
 
     /* ---------- poses : chaque image est une pose (jambes, bras, arme, buste, cape, clignement) ---------- */
     function pose(o) { var P = { la: 0, lb: 0, lx: 0, bob: 0, hb: 0, lean: 0, sq: 1, al: 0, hx: 0, hy: 0, wr: 0, cape: 0, blink: false, fire: false }; for (var k in o) P[k] = o[k]; return P; }
@@ -7057,9 +7071,9 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       x.globalCompositeOperation = "source-atop";
       var gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "rgba(255,255,255,0.13)"); gr.addColorStop(0.45, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(24,6,48,0.2)");
       x.fillStyle = gr; x.fillRect(0, 0, w, h);
-      var rim = tinted(c, "#ffffff"), rx = rim.getContext("2d"); rx.globalCompositeOperation = "destination-out"; rx.drawImage(c, 2.2 * k, 2.2 * k);
+      var rim = tinted(c, "#ffffff"), rx = rim.getContext("2d"); rx.globalCompositeOperation = "destination-out"; rx.drawImage(c, 1.4 * k, 1.4 * k);
       x.globalAlpha = 0.32; x.drawImage(rim, 0, 0); x.globalAlpha = 1;
-      var out = document.createElement("canvas"); out.width = w; out.height = h; var ox = out.getContext("2d"), halo = tinted(c, OUT), n = 12, r = 1.7 * k;
+      var out = document.createElement("canvas"); out.width = w; out.height = h; var ox = out.getContext("2d"), halo = tinted(c, OUT), n = 8, r = 0.95 * k;
       if (id !== "ghost") for (var a = 0; a < n; a++) ox.drawImage(halo, Math.cos(a / n * 6.2832) * r, Math.sin(a / n * 6.2832) * r);
       ox.drawImage(S, 0, 0);
       return out;
