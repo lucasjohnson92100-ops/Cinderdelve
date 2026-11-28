@@ -7118,12 +7118,14 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     try { var o = mkCanvas(c.width, c.height), x = o.getContext("2d"); if (!("filter" in x)) return c; x.filter = GRADE.f; x.drawImage(c, 0, 0); return o; } catch (e) { return c; }
   }
   function fitImg(im, px, flip) {
-    if (!im || !im.width || px < 4 || px >= im.width) return im;
+    if (!im || !im.width || px < 4) return im;
+    px = Math.min(px, im.width);
+    if (!flip && px === im.width) return im;
+    if (!im._fit) im._fit = {};
     var key = flip ? px + "f" : px, c = im._fit && im._fit[key]; if (c) return c;
     if (flip) { var b0 = fitImg(im, px); c = mkCanvas(b0.width, b0.height); var fx = c.getContext("2d"); fx.translate(b0.width, 0); fx.scale(-1, 1); fx.drawImage(b0, 0, 0); im._fit[key] = c; return c; }
-    if (!im._fit) im._fit = {};
     var src = im, w = im.width;
-    while (w / 2 >= px * 1.05) { var h2c = mkCanvas(Math.round(w / 2), Math.round(w / 2)), hx = h2c.getContext("2d"); hx.imageSmoothingEnabled = true; if ("imageSmoothingQuality" in hx) hx.imageSmoothingQuality = "high"; hx.drawImage(src, 0, 0, h2c.width, h2c.height); src = h2c; w = h2c.width; }
+    while (w / 2 >= px * 1.05) { var h2c = mkCanvas(Math.round(w / 2), Math.max(1, Math.round(src.height / 2))), hx = h2c.getContext("2d"); hx.imageSmoothingEnabled = true; if ("imageSmoothingQuality" in hx) hx.imageSmoothingQuality = "high"; hx.drawImage(src, 0, 0, h2c.width, h2c.height); src = h2c; w = h2c.width; }
     c = mkCanvas(px, Math.round(px * im.height / im.width)); var cx = c.getContext("2d"); cx.imageSmoothingEnabled = true; if ("imageSmoothingQuality" in cx) cx.imageSmoothingQuality = "high"; if (GRADE.on && "filter" in cx) cx.filter = GRADE.f; cx.drawImage(src, 0, 0, c.width, c.height);
     im._fit[px] = c; return c;
   }
@@ -13720,8 +13722,17 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var key = D.key; if (ARTC[key]) return ARTC[key];
       var px = 512, PT = D.mid != null ? LT_PARTS : (D.cfg.parts || null), big = function (fr, part) { return D.mid != null ? MON.bigLT(D.mid, fr, px, part) : MON.big(D.cfg.art, fr, px, part); };
       var raw = [0, 1, 2].map(function (fr) { return big(fr); });
-      var q = raw[0].getContext("2d").getImageData(0, 0, px, px).data, x0 = px, y0 = px, x1 = 0, y1 = 0, xx, yy;
-      for (yy = 0; yy < px; yy += 2) for (xx = 0; xx < px; xx += 2) if (q[(yy * px + xx) * 4 + 3] > 120) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+      var x0 = px, y0 = px, x1 = 0, y1 = 0;
+      raw.forEach(function (frame) {
+        var pixels = frame.getContext("2d").getImageData(0, 0, px, px).data;
+        for (var yy = 0; yy < px; yy += 2) {
+          for (var xx = 0; xx < px; xx += 2) {
+            if (pixels[(yy * px + xx) * 4 + 3] <= 120) continue;
+            x0 = Math.min(x0, xx); x1 = Math.max(x1, xx);
+            y0 = Math.min(y0, yy); y1 = Math.max(y1, yy);
+          }
+        }
+      });
       x0 = Math.max(0, x0 - 12); x1 = Math.min(px, x1 + 12); y0 = Math.max(0, y0 - 12); y1 = Math.min(px, y1 + Math.round((y1 - y0) * 0.07) + 6);
       var cw = Math.max(8, x1 - x0), ch = Math.max(8, y1 - y0);
       function crop(c) { var t = mkCanvas(cw, ch); t.getContext("2d").drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch); return t; }
@@ -16671,6 +16682,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (isPlayer && o.roll && t - o.roll.t0 < 280) {
       var rk = (t - o.roll.t0) / 280, sgn = (o.roll.dx + o.roll.dy) >= 0 ? 1 : -1;
       ctx.save(); ctx.translate(px + 8, py + 9); ctx.rotate(sgn * rk * Math.PI * 2);
+      ctx.scale((ISO ? o._iface : o.face) < 0 ? -1 : 1, 1);
       if (img && img._pad) { var pdr = img._pad, ur = 16 / 64; ctx.drawImage(img, -8 - pdr[0] * ur, -9 - pdr[1] * ur, (64 + pdr[0] + pdr[2]) * ur, (64 + pdr[1] + pdr[3]) * ur); } else ctx.drawImage(img, -8, -9, 16, 16); ctx.restore();
     } else {
       var sq = farmA ? (o.mv ? Math.sin(t / 80) * 0.02 : 0) : o.mv ? Math.sin(t / 75) * 0.07 : Math.sin(t / 420 + (o.phase || 0)) * (sc > 1.4 ? 0.03 : 0.018); if (!isPlayer && sp.pf) sq = 0; /* personnage peint : son animation porte déjà le rebond */
@@ -19222,11 +19234,25 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         atk: [[function (v) { return [-0.06 * v, 1.04]; }, 1.05, -0.03], [function (v) { return [0.08 * v, 1.05]; }, 0.95, 0], [function (v) { return [0.035 * v, 1]; }, 1, -0.02]]
       }
     };
+    /* Chaque arme annonce son impact par le mouvement du haut du corps. */
+    function attackPose(lean, width, height, lift) {
+      return [function (v) { return [lean * v * v, 1 + width * v]; }, height, lift];
+    }
+    var thrust = [attackPose(-0.05, -0.03, 0.97, 0), attackPose(0.12, 0.04, 0.96, -0.02), attackPose(0.035, 0, 1, 0)];
+    var sweep = [attackPose(-0.10, 0.04, 1.02, 0), attackPose(0.09, 0.10, 0.94, 0), attackPose(0.045, 0.02, 0.98, 0)];
+    var hook = [attackPose(0.04, -0.02, 1.02, 0), attackPose(-0.09, 0.07, 0.91, 0), attackPose(-0.025, 0.02, 0.98, 0)];
+    var byWeapon = { fork: thrust, skewer: thrust, hook: hook, saw: hook, flail: sweep, ladle: sweep, axe: STY.heavy.atk, cleaver: STY.heavy.atk, cleaver2: STY.heavy.atk };
+    var lieutenantAttack = {};
+    Object.keys(LT.DEFS).forEach(function (key) {
+      var d = LT.DEFS[key];
+      lieutenantAttack["lt_" + d.id] = byWeapon[d.w];
+    });
     function build(name, sp) {
       var st = STY[KIND[name] || "walker"], vf = sp.vf, i, a, q, L, always = sp.vAlways || sp.animAlways;
       sp.pf = []; for (i = 0; i < 8; i++) { a = i / 8 * T2; q = st.walk(a); L = Math.sin(a); sp.pf.push(warp(vf[L > 0.38 ? 1 : L < -0.38 ? 2 : 0], q[0], q[1], q[2])); }
       sp.pi = []; for (i = 0; i < 6; i++) { a = i / 6 * T2; q = st.idle(a); L = Math.sin(a); sp.pi.push(warp(vf[always ? (L > 0.5 ? 1 : L < -0.5 ? 2 : 0) : 0], q[0], q[1], q[2])); }
-      sp.pa = st.atk.map(function (z) { return warp(vf[0], z[0], z[1], z[2]); });
+      var poses = lieutenantAttack[name] || st.atk;
+      sp.pa = poses.map(function (z) { return warp(vf[0], z[0], z[1], z[2]); });
       var per = sp.vPer || 140, kd = KIND[name] || "walker";
       sp.pPer = Math.round(per / 2 * (kd === "heavy" ? 1.25 : kd === "crawler" ? 0.8 : 1)); sp.piPer = kd === "heavy" ? 230 : kd === "flyer" ? 110 : 170;
       return sp;
