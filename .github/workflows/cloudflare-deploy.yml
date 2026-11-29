@@ -1,10 +1,13 @@
 name: Deploy to Cloudflare Workers
 
-# Lancement manuel : Actions > « Deploy to Cloudflare Workers » > Run workflow.
+# Publication de la refonte depuis la branche de déploiement dédiée.
 # Prérequis (une seule fois) : secrets CLOUDFLARE_API_TOKEN et CLOUDFLARE_ACCOUNT_ID
 # (Settings > Secrets and variables > Actions).
 on:
   workflow_dispatch:
+  push:
+    branches: [deploy/cloudflare-animations]
+    paths: [.github/workflows/cloudflare-deploy.yml]
 
 permissions:
   contents: read
