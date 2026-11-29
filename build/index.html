@@ -7447,6 +7447,14 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     loadPainted("img/fable-ennemis-1.webp", ["mushroom","ghost","archer","lich","dragon","mimic","spider","cultist","golem","spiderqueen","toadking","pharaoh"], 4);
     loadPainted("img/fable-ennemis-2.webp", ["centaur","werewolf","lycan","minotaur","harpy","medusa","cyclops","crabking","grandboucher","lt_hachoir","lt_saignee","lt_saumure"], 4);
     loadPainted("img/fable-lieutenants.webp", ["lt_rotisseur","lt_fumaison","lt_grilleur","lt_surgele","lt_charcutier","lt_desosseur","lt_fermier","lt_maire","lt_capitaine"], 3);
+    var duelPoses = new Image();
+    duelPoses.onload = function () { cache.clear(); };
+    duelPoses.src = "img/fable-duel-poses.webp";
+    function attackPoseRow(id) {
+      if (id === "cocotte") return 0;
+      if (id === "grandboucher" || id === "lt_grandboucher") return 1;
+      return -1;
+    }
     function paintPiece(ctx, art, sx, sy, sw, sh, x, y, w, h) {
       ctx.drawImage(art.image, art.x + sx, art.y + sy, sw, sh, x, y, w, h);
     }
@@ -7916,7 +7924,13 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if (id === "cocotte" && captainArt.complete && captainArt.naturalWidth) {
         illustration = { image: captainArt, x: 0, y: 0, w: captainArt.naturalWidth, h: captainArt.naturalHeight };
       }
-      if (illustration) drawPainted(ctx,illustration,q,spec[0],state,isPlayer);
+      var attackRow = attackPoseRow(id);
+      var attackColumn = state === "wind" ? 0 : state === "strike" ? 1 : state === "recover" ? 2 : -1;
+      if (attackRow >= 0 && attackColumn >= 0 && duelPoses.complete && duelPoses.naturalWidth) {
+        var phase = frame / (stages[state] - 1);
+        var reach = state === "wind" ? -2 * phase : state === "strike" ? 2 * phase : 2 * (1 - phase);
+        ctx.drawImage(duelPoses, attackColumn * 256, attackRow * 256, 256, 256, -40 + reach, -26, 92, 92);
+      } else if (illustration) drawPainted(ctx,illustration,q,spec[0],state,isPlayer);
       else if (isPlayer) drawHero(ctx,id,spec,q,w,back,state,frame);
       else drawEnemy(ctx,id,spec,q,back);
       if (cache.size >= 256) cache.delete(cache.keys().next().value);
@@ -7976,7 +7990,8 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if (t < o.flash) return action("hurt", 1 - (o.flash - t) / 140);
       if (cast >= 0 && cast < 440) return action("cast", cast / 440);
       if (o.guard && lunge >= 200) return action("parry", (gtime - o.guardT) / 220);
-      if (lunge < 86) return action("strike", lunge / 86);
+      if (id === "cocotte" && lunge < 30) return action("wind", lunge / 30);
+      if (lunge < 86) return action("strike", id === "cocotte" ? (lunge - 30) / 56 : lunge / 86);
       if (lunge < 200) return action("recover", (lunge - 86) / 114);
       return moving || COMBAT_ART.cycle(id, true, "idle", t, tool);
     } else {
