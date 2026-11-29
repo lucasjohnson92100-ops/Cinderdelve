@@ -1617,8 +1617,13 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
   function imgWalk(src, topFrac, dir, amp) {
     var w = src.width, h = src.height, c = mkCanvas(w, h), x = c.getContext("2d"), top = Math.round(h * topFrac), a = dir === 1 ? amp : -amp;
     x.imageSmoothingEnabled = false;
-    x.drawImage(src, 0, top, w / 2, h - top, -a, top, w / 2, h - top);
-    x.drawImage(src, w / 2, top, w / 2, h - top, w / 2 + a, top, w / 2, h - top);
+    var half = Math.floor(w / 2);
+    for (var y = top; y < h; y++) {
+      var progress = (y - top) / Math.max(1, h - top - 1);
+      var stride = Math.round(a * progress * progress);
+      x.drawImage(src, 0, y, half, 1, -stride, y, half, 1);
+      x.drawImage(src, half, y, w - half, 1, half + stride, y, w - half, 1);
+    }
     x.drawImage(src, 0, 0, w, top, 0, 0, w, top);
     return c;
   }
@@ -2049,8 +2054,14 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     cv.width = NS; cv.height = NS;
     var x = cv.getContext("2d");
     x.clearRect(0, 0, NS, NS);
-    if (GFX === "toon") { x.imageSmoothingEnabled = true; x.drawImage(sp.h, 0, 0, NS, NS); }
-    else { x.imageSmoothingEnabled = !!sp.smooth; x.drawImage(sp.native ? sp.ph : sp.c, 0, 0, NS, NS); }
+    var image = GFX === "toon" ? sp.h : (sp.native ? sp.ph : sp.c);
+    var ratio = NS / Math.max(image.width, image.height);
+    var width = Math.max(1, Math.round(image.width * ratio));
+    var height = Math.max(1, Math.round(image.height * ratio));
+    x.imageSmoothingEnabled = ratio < 1 || !!sp.smooth || GFX === "toon";
+    if (x.imageSmoothingEnabled) x.imageSmoothingQuality = "high";
+    cv.style.imageRendering = x.imageSmoothingEnabled ? "auto" : "pixelated";
+    x.drawImage(image, Math.floor((NS - width) / 2), Math.floor((NS - height) / 2), width, height);
   }
   function epx(src) {
     var w = src.width, h = src.height, sd = src.getContext("2d").getImageData(0, 0, w, h).data;
@@ -3676,6 +3687,9 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       var c = document.createElement("canvas"), PD = opt.pad ? PAD : null; c.width = opt.w || N * S + (PD ? (PD[0] + PD[2]) * S : 0); c.height = opt.h || N * S + (PD ? (PD[1] + PD[3]) * S : 0);
       var x = c.getContext("2d"); if (PD) { x.translate(PD[0] * S, PD[1] * S); c._pad = PD; } x.scale(opt.k || S, opt.k || S); if (!opt.raw) { x.translate(32, 0); x.scale(0.86, 0.86); x.translate(-32, 11.5); } x.lineJoin = "round"; x.lineCap = "round";
       var g = { c: c, x: x };
+      var daylight = x.createLinearGradient(10, 2, 48, 58);
+      daylight.addColorStop(0, "rgba(255,242,214,0.20)");
+      daylight.addColorStop(0.65, "rgba(255,242,214,0)");
       g.paint = function (p, col, o) {
         o = o || {};
         x.save();
@@ -3685,10 +3699,10 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
           x.fillStyle = dark(col); x.fill(p);                       // ombre
           var d = o.s || 1.9;
           x.translate(-d, -d * 1.1); x.fillStyle = col; x.fill(p);   // zone éclairée (décalée vers le haut-gauche)
-          if (!o.nohl) { x.translate(d * 0.9, d * 0.95); x.globalAlpha = 0.5; x.fillStyle = lite(col); x.save(); x.scale(0.62, 0.62); x.translate(5, 5); x.fill(p); x.restore(); }
+          if (!o.nohl) { x.fillStyle = daylight; x.fill(p); }
           x.restore();
         }
-        if (o.lw !== 0) { x.lineWidth = o.lw || 1.5; x.strokeStyle = o.oc || OUT; x.stroke(p); }
+        if (o.lw !== 0) { x.lineWidth = o.lw || 1.25; x.strokeStyle = o.oc || OUT; x.stroke(p); }
         x.restore();
       };
       g.E = function (cx, cy, rx, ry, col, o) { var p = new Path2D(); p.ellipse(cx, cy, rx, ry, (o && o.rot) || 0, 0, 6.2832); g.paint(p, col, o); };
@@ -3696,7 +3710,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       g.Bz = function (fn, col, o) { var p = new Path2D(); fn(p); p.closePath(); g.paint(p, col, o); };
       g.RR = function (x0, y0, w, h, r, col, o) { var p = new Path2D(); p.roundRect(x0, y0, w, h, r); g.paint(p, col, o); };
       g.L = function (x1, y1, x2, y2, w, col, oc) {
-        x.save(); x.lineWidth = w + 2.4; x.strokeStyle = oc || OUT; x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke();
+        x.save(); x.lineWidth = w + 1.8; x.strokeStyle = oc || OUT; x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke();
         x.lineWidth = w; x.strokeStyle = col; x.stroke();
         x.lineWidth = Math.max(0.6, w * 0.3); x.strokeStyle = lite(col, 0.5); x.beginPath(); x.moveTo(x1 - w * 0.12, y1 - w * 0.12); x.lineTo(x2 - w * 0.12, y2 - w * 0.12); x.stroke();
         x.restore();
@@ -3805,13 +3819,13 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     function rust(g, cx, cy, R) { atop(g, function () { for (var i = 0; i < 4; i++) smear(g, cx - 4 + R() * 8, cy - 2 + R() * 4, 0.7 + R() * 1, 0.6 + R() * 0.8, "0.6", "150,74,30"); g.x.strokeStyle = "rgba(20,10,20,0.6)"; g.x.lineWidth = 0.5; g.x.beginPath(); g.x.moveTo(cx - 3, cy - 1); g.x.lineTo(cx + 1, cy + 1.4); g.x.stroke(); }); }
     function grimeFace(g, R, id) {
       atop(g, function () {
-        smear(g, 22 + R() * 3, 26 + R() * 3, 2.8, 1.8, "0.3"); smear(g, 40 + R() * 3, 25 + R() * 3, 2.4, 1.6, "0.28"); smear(g, 30 + R() * 6, 10 + R() * 4, 2.4, 1.2, "0.16");
+        smear(g, 22 + R() * 3, 26 + R() * 3, 2.8, 1.8, "0.15"); smear(g, 40 + R() * 3, 25 + R() * 3, 2.4, 1.6, "0.14"); smear(g, 30 + R() * 6, 10 + R() * 4, 2.4, 1.2, "0.08");
         for (var i = 0; i < 10; i++) g.dot(27 + R() * 10, 30 + R() * 4, 0.35, "rgba(30,20,20,0.45)");     // barbe de trois jours
         if (R() < 0.55) { var pc = R() < 0.5 ? "rgba(170,20,28,0.75)" : "rgba(20,14,30,0.75)"; [[21.4, 22], [42.6, 22]].forEach(function (c) { g.x.fillStyle = pc; g.x.beginPath(); g.x.moveTo(c[0] - 3, c[1]); g.x.lineTo(c[0] + 3, c[1] - 0.6); g.x.lineTo(c[0] + 2.4, c[1] + 1.2); g.x.lineTo(c[0] - 2.6, c[1] + 1.6); g.x.fill(); g.x.beginPath(); g.x.moveTo(c[0] - 2.6, c[1] + 2.4); g.x.lineTo(c[0] + 2.4, c[1] + 2); g.x.lineTo(c[0] + 2, c[1] + 3.4); g.x.lineTo(c[0] - 2.2, c[1] + 3.6); g.x.fill(); }); }
       });
       if (R() < 0.6) { var px = R() < 0.5 ? 22 : 40, py = 9 + R() * 4; g.RR(px - 3.4, py - 1, 6.8, 2.2, 0.6, "#e8d4b0", { flat: 1, lw: 0.8 }); g.RR(px - 1.1, py - 3.3, 2.2, 6.8, 0.6, "#e8d4b0", { flat: 1, lw: 0.8 }); g.dot(px, py + 0.1, 0.5, "#a8202a"); }   // pansement
     }
-    function speckle(g, R) { atop(g, function () { for (var i = 0; i < 70; i++) { g.x.fillStyle = "rgba(" + (R() < 0.5 ? "25,15,10" : "255,240,220") + "," + (0.08 + R() * 0.14).toFixed(2) + ")"; g.x.fillRect(R() * 64, R() * 64, 0.5 + R() * 0.8, 0.5 + R() * 0.8); } }); }
+    function speckle(g, R) { atop(g, function () { for (var i = 0; i < 22; i++) { g.x.fillStyle = "rgba(" + (R() < 0.5 ? "25,15,10" : "255,240,220") + "," + (0.08 + R() * 0.14).toFixed(2) + ")"; g.x.fillRect(R() * 64, R() * 64, 0.5 + R() * 0.8, 0.5 + R() * 0.8); } }); }
 
     /* ---------- poses : chaque image est une pose (jambes, bras, arme, buste, cape, clignement) ---------- */
     function pose(o) { var P = { la: 0, lb: 0, lx: 0, bob: 0, hb: 0, lean: 0, sq: 1, al: 0, hx: 0, hy: 0, wr: 0, cape: 0, blink: false, fire: false }; for (var k in o) P[k] = o[k]; return P; }
@@ -3856,7 +3870,12 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       g.E(12.4 - P.al * 0.3, 43 + P.al, 4.2, 4, s.hand, { s: 1.2 });
       if (g.wrap) bandage(g, 12.4 - P.al * 0.3, 42 + P.al, 3.6);
       g.L(47, 30, hand[0] - 1, hand[1] - 3, 7.4, s.coat);
-      g.E(17, 29.6, 6.2, 4.6, "#8f9db2", { s: 1.4 }); g.E(47, 29.6, 6.2, 4.6, "#8f9db2", { s: 1.4 });
+      [17, 47].forEach(function (x) {
+        g.Pg([[x - 6.5, 31], [x - 4.5, 26], [x + 2, 25], [x + 6.3, 29], [x + 5, 33.5], [x - 3, 34]],
+          mix("#8f9db2", s.trim, 0.28), { s: 1.5, lw: 1.1 });
+        g.L(x - 4.5, 28, x + 1.9, 26.6, 0.9, lite(s.trim, 0.58));
+        g.dot(x + 3.5, 31.3, 0.9, dark(s.trim, 0.45));
+      });
       rust(g, 17, 29.6, GR); rust(g, 47, 29.6, GR);
       if (s.spikes) { g.spike(13.6, 26, -3, -6, 2.2); g.spike(18, 25, 0, -7, 2.2); g.spike(50.4, 26, 3, -6, 2.2); g.spike(46, 25, 0, -7, 2.2); }
       g.x.restore();
@@ -4152,36 +4171,77 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
 
     var IDS = Object.keys(DEF);
     /* les poses : repos qui respire, marche en 6 temps, attaque en 3 temps */
-    var IDLE = [0, 1, 2, 1].map(function (k) { return pose({ bob: -0.35 * k, sq: 1 + 0.012 * k, wr: 0.025 * k, al: 0.3 * k, cape: 0.4 * k }); });
+    var IDLE = [0, 1, 2, 3, 4, 3, 2, 1].map(function (k) {
+      return pose({ bob: -0.32 * k, sq: 1 + 0.009 * k, hb: -0.2 * k, lean: -0.012 * k,
+        hx: -0.24 * k, hy: -0.4 * k, wr: 0.042 * k, al: 0.35 * k, cape: 0.58 * k });
+    });
     var BLINK = pose({ blink: true });
-    var WALK = [0, 1, 2, 3, 4, 5].map(function (k) { var ph = k / 6 * 6.2832, sn = Math.sin(ph), cs = Math.cos(ph);
-      return pose({ la: -2.8 * Math.max(0, sn), lb: -2.8 * Math.max(0, -sn), lx: 0.9 * cs, bob: -1.5 * Math.abs(sn), hb: -0.4 * Math.abs(sn), lean: 0.035 * sn, al: 2.2 * cs, hx: -1 * cs, hy: -1.4 * cs, wr: 0.08 * cs, cape: 1.6 + 1.2 * Math.abs(sn) }); });
-    /* attaque au corps à corps : arme levée, grand coup en travers du corps, fin du geste */
-    var ATK = [pose({ hx: 1, hy: -7, wr: 0.45, lean: 0.07, bob: -0.8, al: -1, cape: 0.6 }),
-               pose({ hx: -11, hy: 1, wr: -1.75, lean: -0.1, la: -1.4, al: 2, cape: 2.6, trail: true }),
-               pose({ hx: -7, hy: 1, wr: -1.25, lean: -0.06, al: 1.4, cape: 1.6 })];
-    /* tir : on vise, recul avec flamme au canon, on se replace */
-    var SHOT = [pose({ hy: -1, wr: -0.1, lean: 0.02 }),
-                pose({ hx: -2.4, hy: -0.4, wr: -0.32, lean: -0.06, al: 1, cape: 1.4, fire: true }),
-                pose({ hx: -1, wr: -0.14, lean: -0.02, cape: 0.8 })];
-    /* poses vues de dos (duel) : repos, course, élan, coup, suite du geste, parade, recul, esquive, saut, incantation */
-    var BPOSE = {
-      idle: IDLE, walk: WALK,
-      wind: [pose({ hx: 3, hy: -12, wr: 0.75, lean: 0.1, bob: 0.7, sq: 0.97, al: -1.5, cape: 0.8, hr: 0.12 })],
-      strike: [pose({ hx: -12, hy: 2, wr: -1.9, lean: -0.12, la: -1.4, al: 2, cape: 3, hr: -0.16 })],
-      follow: [pose({ hx: -8, hy: 2, wr: -1.35, lean: -0.07, al: 1.4, cape: 2, hr: -0.08 })],
-      parry: [pose({ hx: -4, hy: -11, wr: -0.2, lean: 0.02, bob: -0.4, al: 3.5, cape: 1.6, hr: 0.04 })],
-      hurt: [pose({ lean: -0.2, hb: 1.2, bob: 1.1, sq: 0.95, hx: 4, hy: 3, wr: 0.4, al: -2, cape: 3, hr: 0.2, la: 1, lb: -1 })],
-      dodge: [pose({ lean: 0.22, bob: 0.6, lx: 2, cape: 3.4, hr: -0.15, hx: 2, wr: 0.2 })],
-      jump: [pose({ la: -4, lb: -3.2, bob: -1.5, sq: 1.04, hx: 2, hy: -6, wr: 0.4, al: -2.5, cape: 4 })],
-      cast: [pose({ hx: 0, hy: -15, wr: 0.2, lean: 0.04, bob: -1.2, sq: 1.03, al: -5, cape: 3.4, hr: -0.05 })]
+    var WALK = Array.from({ length: 8 }, function (_, k) {
+      var phase = k * Math.PI / 4, swing = Math.sin(phase), stride = Math.cos(phase);
+      var lift = Math.abs(swing);
+      return pose({ la: -4.6 * Math.max(0, swing), lb: -4.6 * Math.max(0, -swing),
+        lx: 2.6 * stride, bob: 0.7 - 2.7 * lift, hb: 0.4 - lift, lean: 0.05 + 0.064 * stride,
+        sq: 0.96 + 0.07 * lift, al: 4.1 * stride, hx: -2 * stride, hy: -2.6 * stride,
+        wr: 0.15 * stride, cape: 1.5 + 1.8 * Math.sin(phase - 0.6) });
+    });
+    /* Préparation, déclenchement, retour en garde. L'arme anime la main et le poids du corps. */
+    var ATTACK = {
+      slash: [
+        { hx: 1, hy: -9, wr: 0.75, lean: 0.14, bob: 0.8, sq: 0.94, al: -2, cape: -1 },
+        { hx: -12, hy: 1, wr: -1.85, lean: -0.17, la: -2, al: 4, cape: 4 },
+        { hx: -6, hy: 3, wr: -1.04, lean: -0.08, al: 1.5, cape: 2 }
+      ],
+      heavy: [
+        { hx: -3, hy: -13, wr: 1.05, lean: 0.16, bob: -1.2, al: -4, cape: -2 },
+        { hx: -9, hy: 6, wr: -2.03, lean: -0.23, bob: 2.1, sq: 0.9, al: 3, cape: 4.8 },
+        { hx: -5, hy: 5, wr: -1.22, lean: -0.11, bob: 1, cape: 2.8 }
+      ],
+      thrust: [
+        { hx: -7, hy: 0, wr: -0.52, lean: 0.11, bob: 0.8, al: -1.5, cape: -1 },
+        { hx: 4, hy: -2, wr: 1.3, lean: 0.15, lb: -2.8, al: 4.2, cape: 3.8 },
+        { hx: -3, hy: 1, wr: 0.57, lean: 0.06, cape: 1.6 }
+      ],
+      shot: [
+        { hx: 1, hy: -3, wr: -0.04, lean: 0.08, bob: 0.5 },
+        { hx: -5, hy: -4, wr: -0.37, lean: -0.16, al: 2, cape: 3.4, fire: true },
+        { hx: -2, hy: -2, wr: -0.12, lean: -0.05, cape: 1.2 }
+      ],
+      cast: [
+        { hx: -4, hy: 1, wr: -0.45, lean: -0.08, bob: 1.1, sq: 0.94, al: 1.5 },
+        { hx: -2, hy: -13, wr: 0.3, lean: 0.09, bob: -1.6, al: -6, cape: 4 },
+        { hx: -2, hy: -7, wr: 0.12, al: -3, cape: 2 }
+      ]
     };
-    var BPOSE_GUN = {
-      wind: [pose({ hx: -1, hy: -8, wr: -0.05, lean: 0.04, bob: 0.4, al: -1, cape: 0.8, hr: 0.08 })],
-      strike: [pose({ hx: -3, hy: -5, wr: -0.45, lean: -0.08, al: 1.5, cape: 2.6, hr: -0.12 })],
-      follow: [pose({ hx: -2, hy: -3, wr: -0.25, lean: -0.04, al: 1, cape: 1.6, hr: -0.05 })]
+    var WEAPON_MOTION = { gun: "shot", pistol: "shot", hammer: "heavy", mace: "heavy", axe: "heavy",
+      flail: "heavy", shovel: "heavy", cleaver: "heavy", pick: "heavy", dagger: "thrust", rapier: "thrust", spear: "thrust",
+      syringe: "thrust", staff: "cast" };
+    function attackPoses(id) { return ATTACK[WEAPON_MOTION[DEF[id].spec.weapon] || "slash"].map(pose); }
+    var ACTION = {
+      parry: [
+        { hx: -7, hy: -7, wr: -0.7, lean: -0.08, bob: 1.4, sq: 0.94, al: -5 },
+        { hx: -6, hy: -9, wr: -0.6, lean: -0.045, bob: 1.1, sq: 0.96, al: -4 }
+      ],
+      hurt: [
+        { lean: -0.23, hb: 1.8, bob: 1, sq: 0.93, hx: 3, hy: 3, wr: 0.4, al: -3, cape: 4.5 },
+        { lean: -0.09, hb: 0.7, bob: 0.4, sq: 0.98, hx: 1, wr: 0.18, cape: 1.8 }
+      ],
+      dodge: [
+        { lean: 0.15, bob: 1.2, sq: 0.9, hx: -4, hy: 3, wr: -0.48, cape: 2 },
+        { lean: 0.34, bob: 4.2, sq: 0.79, hb: 3, la: -3.8, lb: -3, hx: -8, hy: 4, wr: -0.85, cape: 5 },
+        { lean: 0.12, bob: 1.1, sq: 0.94, hb: 0.6, hx: -3, wr: -0.3, cape: 2 }
+      ],
+      jump: [
+        { la: -5, lb: -2, bob: -1.5, sq: 1.05, hx: 1, hy: -6, wr: 0.3, al: -3.5, cape: 4 },
+        { la: -2.5, lb: -5, bob: -1, sq: 1.02, hx: -2, hy: -4, wr: 0.15, al: -2, cape: 3 }
+      ],
+      cast: ATTACK.cast
     };
-    function backPoses(id, name) { var gun = DEF[id] && /^(gun|pistol)$/.test(DEF[id].spec.weapon); return (gun && BPOSE_GUN[name]) || BPOSE[name] || IDLE; }
+    Object.keys(ACTION).forEach(function (name) { ACTION[name] = ACTION[name].map(pose); });
+    var ATTACK_PHASE = { wind: 0, strike: 1, follow: 2 };
+    function backPoses(id, name) {
+      if (name in ATTACK_PHASE && DEF[id]) return [attackPoses(id)[ATTACK_PHASE[name]]];
+      return name === "walk" ? WALK : (ACTION[name] || IDLE);
+    }
     var hcache = {};
     function backFrame(id, P, px) {
       var d = DEF[id]; if (!d) return null; px = px || 384;
@@ -4192,13 +4252,14 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       y.save(); y.setTransform(1, 0, 0, 1, 0, 0); y.translate(px / 2, px * 0.583 + (P.hb + P.bob * 0.6) * s); y.rotate(P.lean * 0.8 + (P.hr || 0)); y.translate(-px / 2, -px * 0.583); y.drawImage(hd, 0, 0); y.restore();
       return g.c;
     }
-    var cache = {}, acache = {};
+    var cache = {}, acache = {}, actionCache = {};
     function draw(id, P, nopad) {
       var d = DEF[id], g = Sheet({ pad: !nopad }); g.blink = P.blink;
       var sd = seedOf(id), R0 = rngF(sd); g.R = rngF(sd + 11); g.bando = /^(gun|pistol)$/.test(d.spec.weapon) || R0() < 0.5; g.wrap = R0() < 0.6;
       if (d.spec.behind) { g.x.save(); upper(g, P); d.spec.behind(g); g.x.restore(); }
       rig(g, P, d.spec);
-      g.x.save(); g.x.translate(0, P.hb);
+      g.x.save(); g.x.translate(32, 26 + P.hb + P.bob * 0.55);
+      g.x.rotate(P.lean * 0.7); g.x.translate(-32, -26);
       d.head(g); if (d.spec.cigar) cigar(g, d.spec.cigar); grimeFace(g, rngF(sd + 23), id); g.x.restore();
       done(g);
       speckle(g, rngF(sd + 41));
@@ -4293,7 +4354,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if (d.spec.behind) { g.x.save(); upper(g, P); d.spec.behind(g); g.x.restore(); } rig(g, P, d.spec); g.x.save(); g.x.translate(0, P.hb); d.head(g); if (d.spec.cigar) cigar(g, d.spec.cigar); grimeFace(g, rngF(sd + 23), id); g.x.restore(); done(g); return g.c; }
     function anim(id) {
       if (!DEF[id]) return null;
-      if (!acache[id]) acache[id] = { idle: IDLE.map(function (P) { return draw(id, P); }), blink: draw(id, BLINK), walk: WALK.map(function (P) { return draw(id, P); }), atk: (/^(gun|pistol)$/.test(DEF[id].spec.weapon) ? SHOT : ATK).map(function (P) { return draw(id, P); }) };
+      if (!acache[id]) acache[id] = { idle: IDLE.map(function (P) { return draw(id, P); }), blink: draw(id, BLINK), walk: WALK.map(function (P) { return draw(id, P); }), atk: atkOnly(id) };
       return acache[id];
     }
     function frames(id) {
@@ -4302,7 +4363,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       return cache[id];
     }
     var atkc = {};
-    function atkOnly(id) { if (!DEF[id]) return null; if (acache[id]) return acache[id].atk; if (!atkc[id]) atkc[id] = (/^(gun|pistol)$/.test(DEF[id].spec.weapon) ? SHOT : ATK).map(function (P) { return draw(id, P); }); return atkc[id]; }
+    function atkOnly(id) { if (!DEF[id]) return null; if (acache[id]) return acache[id].atk; if (!atkc[id]) atkc[id] = attackPoses(id).map(function (P) { return draw(id, P); }); return atkc[id]; }
     /* portrait en buste pour les boutons : tête en grand, épaules, cicatrices et peinture de guerre */
     var pcache = {};
     function portrait(id) {
@@ -4325,12 +4386,17 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     function setWeapon(id, w) {
       var d = DEF[id]; if (!d) return; if (!d.ow) d.ow = d.spec.weapon;
       var nw = (w && W[w]) ? w : d.ow; if (nw === d.spec.weapon) return;
-      d.spec.weapon = nw; delete acache[id]; delete cache[id]; delete atkc[id];
+      d.spec.weapon = nw; delete acache[id]; delete cache[id]; delete atkc[id]; delete actionCache[id];
+    }
+    function actionFrame(id, name, progress) {
+      var frames = ACTION[name], index = Math.max(0, Math.min(frames.length - 1, Math.floor(progress * frames.length)));
+      var bank = actionCache[id] || (actionCache[id] = {}), key = name + index;
+      return bank[key] || (bank[key] = draw(id, frames[index]));
     }
     function resetWeapons() { Object.keys(DEF).forEach(function (id) { setWeapon(id, null); }); }
     function custom(id, o) { return DEF[id] ? draw(id, pose(o), true) : null; }
     function accent(id) { return DEF[id] ? DEF[id].spec.coat : "#5a2a1c"; }
-    return { weaponOf: weaponOf, setWeapon: setWeapon, resetWeapons: resetWeapons, accent: accent, portrait: portrait, custom: custom, atk: atkOnly, frames: frames, anim: anim, back: back, big: big, backPoses: backPoses, backFrame: backFrame, raw: function (id, fr) { return frames(id)[fr || 0]; }, ids: IDS, Sheet: Sheet, mix: mix, dark: dark, lite: lite };
+    return { weaponOf: weaponOf, setWeapon: setWeapon, resetWeapons: resetWeapons, accent: accent, portrait: portrait, custom: custom, atk: atkOnly, actionFrame: actionFrame, frames: frames, anim: anim, back: back, big: big, backPoses: backPoses, backFrame: backFrame, raw: function (id, fr) { return frames(id)[fr || 0]; }, ids: IDS, Sheet: Sheet, mix: mix, dark: dark, lite: lite };
   })();
 
   FARM.ids.forEach(function (id) {
@@ -6196,7 +6262,8 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
         g.Bz(function (p) { p.moveTo(32, cy + 4); p.quadraticCurveTo(26, cy + 3, 22, cy + 7); p.quadraticCurveTo(27, cy + 6.4, 32, cy + 6); p.quadraticCurveTo(37, cy + 6.4, 42, cy + 7); p.quadraticCurveTo(38, cy + 3, 32, cy + 4); }, "#3a2214", { lw: 0.8, s: 0.4 });
       }
     }
-    function draw(d, g, fr, part) {
+    function draw(d, g, fr, part, attack) {
+      var hx = attack ? 52 + attack[0] : 52, hy = attack ? 41 + attack[1] : 41;
       var bob = fr ? -1 : 0, a = fr === 1 ? -2 : 0, b = fr === 2 ? -2 : 0, k = d.big ? 1.1 : 1; var BODY = part !== "weapon" && part !== "weaponL", WR = !part || part === "weapon", WL = !part || part === "weaponL";
       if (BODY) {
       g.x.save(); g.x.fillStyle = "rgba(10,6,24,0.3)"; g.x.beginPath(); g.x.ellipse(32, 60, 20 * k, 3.2, 0, 0, 6.2832); g.x.fill(); g.x.restore();
@@ -6209,17 +6276,47 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       g.stroke(function (p) { p.moveTo(23, 28); p.lineTo(27, 22); p.moveTo(41, 28); p.lineTo(37, 22); }, 1.2, "#8a7a6a");
       [[28, 40, 3.4, 2.2], [36, 46, 2.6, 3.4], [31, 50, 2, 1.6], [38, 36, 1.6, 1.4]].forEach(function (s2) { g.E(s2[0], s2[1], s2[2], s2[3], BLOOD, { flat: 1, lw: 0 }); });
       if (d.ice) [[26, 34], [37, 42]].forEach(function (c) { g.dot(c[0], c[1], 1.4, "#ffffff"); });
-      g.L(45, 30, 51, 40, 6.4, d.shirt); g.E(52, 41, 4, 4, d.skin, { s: 1 });
+      g.L(45, 30, hx - 1, hy - 1, 6.4, d.shirt);
+      g.E(hx, hy, 4, 4, d.skin, { s: 1 });
+      g.stroke(function (p) { p.moveTo(23, 48); p.quadraticCurveTo(29, 51, 42, 48); }, 0.85, FARM.dark(d.apron, 0.38));
       head(g, d, fr);
       g.x.restore();
       }
-      if (WR) { weapon(g, d.w, 52, 41 + bob); }
-      if (WL) { if (d.w === "cleaver2") weapon(g, "cleaver", 11.4, 43.6 + bob); }
+      if (WR) {
+        g.x.save();
+        g.x.translate(hx, hy + bob);
+        if (attack) g.x.rotate(attack[2]);
+        weapon(g, d.w, 0, 0);
+        g.x.restore();
+      }
+      if (WL && d.w === "cleaver2") {
+        g.x.save(); g.x.translate(11.4, 43.6 + bob);
+        if (attack) g.x.rotate(-attack[2] * 0.72);
+        weapon(g, "cleaver", 0, 0); g.x.restore();
+      }
     }
     var cache = {};
     function frames(mapId) { var d = DEFS[mapId]; if (!d) return null; if (!cache[mapId]) cache[mapId] = [0, 1, 2].map(function (fr) { var g = FARM.Sheet(); draw(d, g, fr); return g.c; }); return cache[mapId]; }
+    var ATTACK = {
+      thrust: [[-7, 1, 0.58], [4, -2, 0.70], [-2, 1, 0.37]],
+      hook: [[-4, -5, -0.68], [-9, 2, -1.36], [-5, 2, -0.76]],
+      sweep: [[-7, -5, -0.8], [2, 1, 0.86], [-2, 1, 0.46]],
+      chop: [[-5, -8, -0.58], [-11, 5, -1.64], [-6, 3, -0.96]]
+    };
+    var WEAPON = { fork: "thrust", skewer: "thrust", hook: "hook", saw: "hook", ladle: "sweep", flail: "sweep" };
+    function attackFrames(d) {
+      return ATTACK[WEAPON[d.w] || "chop"].map(function (pose, index) {
+        var g = FARM.Sheet();
+        draw(d, g, index, null, pose);
+        return g.c;
+      });
+    }
+    function duelGesture(d) {
+      var poses = ATTACK[WEAPON[d.w] || "chop"];
+      return { wind: poses[0][2], strike: poses[1][2], raise: poses[2][2] };
+    }
     function info(mapId) { return DEFS[mapId] || null; }
-    return { frames: frames, info: info, DEFS: DEFS, draw: draw };
+    return { frames: frames, attackFrames: attackFrames, duelGesture: duelGesture, info: info, DEFS: DEFS, draw: draw };
   })();
 
   /* icônes propres à chaque amélioration (passifs, bonus) : plus aucune icône générique */
@@ -7055,11 +7152,15 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       var w = c.width, h = c.height, k = w / 64, S = document.createElement("canvas"); S.width = w; S.height = h;
       var x = S.getContext("2d"); x.drawImage(c, 0, 0);
       x.globalCompositeOperation = "source-atop";
-      var gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "rgba(255,255,255,0.13)"); gr.addColorStop(0.45, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(24,6,48,0.2)");
+      var gr = x.createLinearGradient(w * 0.12, h * 0.08, w * 0.78, h);
+      gr.addColorStop(0, "rgba(255,232,177,0.24)");
+      gr.addColorStop(0.42, "rgba(255,232,177,0.03)");
+      gr.addColorStop(0.76, "rgba(25,13,54,0.22)");
+      gr.addColorStop(1, "rgba(94,118,184,0.11)");
       x.fillStyle = gr; x.fillRect(0, 0, w, h);
-      var rim = tinted(c, "#ffffff"), rx = rim.getContext("2d"); rx.globalCompositeOperation = "destination-out"; rx.drawImage(c, 2.2 * k, 2.2 * k);
+      var rim = tinted(c, "#ffffff"), rx = rim.getContext("2d"); rx.globalCompositeOperation = "destination-out"; rx.drawImage(c, 1.4 * k, 1.4 * k);
       x.globalAlpha = 0.32; x.drawImage(rim, 0, 0); x.globalAlpha = 1;
-      var out = document.createElement("canvas"); out.width = w; out.height = h; var ox = out.getContext("2d"), halo = tinted(c, OUT), n = 12, r = 1.7 * k;
+      var out = document.createElement("canvas"); out.width = w; out.height = h; var ox = out.getContext("2d"), halo = tinted(c, OUT), n = 8, r = 0.95 * k;
       if (id !== "ghost") for (var a = 0; a < n; a++) ox.drawImage(halo, Math.cos(a / n * 6.2832) * r, Math.sin(a / n * 6.2832) * r);
       ox.drawImage(S, 0, 0);
       return out;
@@ -7118,12 +7219,14 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     try { var o = mkCanvas(c.width, c.height), x = o.getContext("2d"); if (!("filter" in x)) return c; x.filter = GRADE.f; x.drawImage(c, 0, 0); return o; } catch (e) { return c; }
   }
   function fitImg(im, px, flip) {
-    if (!im || !im.width || px < 4 || px >= im.width) return im;
+    if (!im || !im.width || px < 4) return im;
+    px = Math.min(px, im.width);
+    if (!flip && px === im.width) return im;
+    if (!im._fit) im._fit = {};
     var key = flip ? px + "f" : px, c = im._fit && im._fit[key]; if (c) return c;
     if (flip) { var b0 = fitImg(im, px); c = mkCanvas(b0.width, b0.height); var fx = c.getContext("2d"); fx.translate(b0.width, 0); fx.scale(-1, 1); fx.drawImage(b0, 0, 0); im._fit[key] = c; return c; }
-    if (!im._fit) im._fit = {};
     var src = im, w = im.width;
-    while (w / 2 >= px * 1.05) { var h2c = mkCanvas(Math.round(w / 2), Math.round(w / 2)), hx = h2c.getContext("2d"); hx.imageSmoothingEnabled = true; if ("imageSmoothingQuality" in hx) hx.imageSmoothingQuality = "high"; hx.drawImage(src, 0, 0, h2c.width, h2c.height); src = h2c; w = h2c.width; }
+    while (w / 2 >= px * 1.05) { var h2c = mkCanvas(Math.round(w / 2), Math.max(1, Math.round(src.height / 2))), hx = h2c.getContext("2d"); hx.imageSmoothingEnabled = true; if ("imageSmoothingQuality" in hx) hx.imageSmoothingQuality = "high"; hx.drawImage(src, 0, 0, h2c.width, h2c.height); src = h2c; w = h2c.width; }
     c = mkCanvas(px, Math.round(px * im.height / im.width)); var cx = c.getContext("2d"); cx.imageSmoothingEnabled = true; if ("imageSmoothingQuality" in cx) cx.imageSmoothingQuality = "high"; if (GRADE.on && "filter" in cx) cx.filter = GRADE.f; cx.drawImage(src, 0, 0, c.width, c.height);
     im._fit[px] = c; return c;
   }
@@ -7133,16 +7236,26 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     if (isPlayer && isFarmHero() && FARM.anim) {
       var A = FARM.anim(state.variant);
       if (A) {
-        var lkA = o.lunge ? (t - o.lunge.t0) / 240 : 2;
-        if (lkA >= 0 && lkA < 1) return A.atk[lkA < 0.3 ? 0 : lkA < 0.72 ? 1 : 2];
-        if (o.mv) return A.walk[Math.floor(t / 80) % 6];
-        return (t % 3400) < 140 ? A.blink : A.idle[Math.floor(t / 300) % 4];
+        var roll = o.roll ? (t - o.roll.t0) / 280 : 1;
+        var castSince = Math.max(o.castPoseT || -Infinity, state.survival ? CAST.t0 : -Infinity);
+        var cast = (t - castSince) / 440;
+        var attack = o.lunge ? (t - o.lunge.t0) / 200 : 1;
+        if (roll >= 0 && roll < 1) return FARM.actionFrame(state.variant, "dodge", roll);
+        if (t < o.flash) return FARM.actionFrame(state.variant, "hurt", 1 - (o.flash - t) / 140);
+        if (cast >= 0 && cast < 1) return FARM.actionFrame(state.variant, "cast", cast);
+        if (attack >= 0 && attack < 1) return A.atk[attack < 0.46 ? 1 : 2];
+        if (o.guard) return FARM.actionFrame(state.variant, "parry", Math.min(0.99, (gtime - o.guardT) / 180));
+        if (o.mv) return A.walk[Math.floor(t / 65) % A.walk.length];
+        return (t % 3400) < 115 ? A.blink : A.idle[Math.floor(t / 145) % A.idle.length];
       }
     }
     if (!isPlayer) prepareEnemyAnimation(name);
     if (!isPlayer && sp.pf) {
-      if (o.wind > 0) img = sp.pa[0];
-      else if (o.lunge && t - o.lunge.t0 < 260) img = sp.pa[t - o.lunge.t0 < 130 ? 1 : 2];
+      if (o.wind > 0 || o.bs === "wind" || o.chPhase === "wind") img = sp.pa[0];
+      else if (o.bs === "charge" || o.chPhase === "go") img = sp.pa[1];
+      else if (o.stunT > 0) img = sp.pi[0];
+      else if (o.lunge && t - o.lunge.t0 < 200) img = sp.pa[t - o.lunge.t0 < 80 ? 1 : 2];
+      else if (o.hitT && t - o.hitT < 110) img = sp.pHit;
       else if (o.mv) img = sp.pf[Math.floor(t / sp.pPer + (o.phase || 0) * 3) % sp.pf.length];
       else img = sp.pi[Math.floor(t / sp.piPer + (o.phase || 0) * 3) % sp.pi.length];
     }
@@ -9688,7 +9801,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     if (!ok) { ui(); return false; }
     if (!state.survival) { if (Math.random() < 0.1 * tr("echo")) addFloat(p.vx, p.vy, "Écho", "#c48bff"); else state.mp -= spCost(sp); }
-    spellCd = 0.3;
+    spellCd = 0.3; p.castPoseT = now();
     var CCOL = { fire: "255,140,40", ice: "130,215,255", chain: "170,150,255", meteor: "255,120,40", heal: "90,255,130", barrier: "120,210,255", shock: "255,215,70", poison: "110,230,80", vortex: "160,100,255", eggs: "255,225,140", pitch: "255,190,90", milk: "255,255,255", feathers: "200,230,255", manure: "170,120,50", scare: "255,210,90" };
     ui();
     return true;
@@ -13697,7 +13810,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         cultistes: { name: "Les cultistes chargent", kind: "swarm", pct: 0.05, col: "170,70,110", hits: function () { return dHits(4, 900, 200, 320, 420); } },
         boucherie: { name: "Boucherie", kind: "melee", pct: 0.05, hits: function () { var t = 900 + DUEL_RR(0, 200), out = []; for (var i = 0; i < 6; i++) { out.push(t); t += i === 2 || i === 4 ? DUEL_RR(600, 850) : DUEL_RR(300, 400); } return out; } } } }
   };
-  var LT_PARTS = [{ name: "weapon", pivot: [52, 41], k: 1 }, { name: "weaponL", pivot: [11.4, 43.6], k: -1 }], LT_GEST = { wind: 0.55, strike: -1.6, raise: -0.8 };
+  var LT_PARTS = [{ name: "weapon", pivot: [52, 41], k: 1 }, { name: "weaponL", pivot: [11.4, 43.6], k: -1 }];
   var DUEL_SC = {
     farm: { sky: ["#07060f", "#1d1430", "#5a2a34", "#d0703c", "#ffc07a"], sun: ["255,236,190", "255,214,150", "255,150,80"], gnd: ["#4a3036", "#2a1c22", "#0a070c"], glow: "255,200,140", fog: "255,180,120", cloud: "#2a1a30", far: "farm", petal: "rose", grass: ["#3b3a24", "#4a3a26"], tk: 0.22, stone: "rgba(40,28,36,0.95)", trees: 1 },
     web: { sky: ["#04050b", "#0c1322", "#16283a", "#35606c", "#8cc0c8"], sun: ["215,238,255", "170,210,240", "80,140,200"], gnd: ["#182126", "#10161c", "#05070a"], glow: "150,210,235", fog: "120,175,195", cloud: "#0c1622", far: "web", petal: "mote", grass: ["#1f2e2c", "#243436"], tk: 0.3, stone: "rgba(20,28,34,0.95)" },
@@ -13720,8 +13833,17 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var key = D.key; if (ARTC[key]) return ARTC[key];
       var px = 512, PT = D.mid != null ? LT_PARTS : (D.cfg.parts || null), big = function (fr, part) { return D.mid != null ? MON.bigLT(D.mid, fr, px, part) : MON.big(D.cfg.art, fr, px, part); };
       var raw = [0, 1, 2].map(function (fr) { return big(fr); });
-      var q = raw[0].getContext("2d").getImageData(0, 0, px, px).data, x0 = px, y0 = px, x1 = 0, y1 = 0, xx, yy;
-      for (yy = 0; yy < px; yy += 2) for (xx = 0; xx < px; xx += 2) if (q[(yy * px + xx) * 4 + 3] > 120) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+      var x0 = px, y0 = px, x1 = 0, y1 = 0;
+      raw.forEach(function (frame) {
+        var pixels = frame.getContext("2d").getImageData(0, 0, px, px).data;
+        for (var yy = 0; yy < px; yy += 2) {
+          for (var xx = 0; xx < px; xx += 2) {
+            if (pixels[(yy * px + xx) * 4 + 3] <= 120) continue;
+            x0 = Math.min(x0, xx); x1 = Math.max(x1, xx);
+            y0 = Math.min(y0, yy); y1 = Math.max(y1, yy);
+          }
+        }
+      });
       x0 = Math.max(0, x0 - 12); x1 = Math.min(px, x1 + 12); y0 = Math.max(0, y0 - 12); y1 = Math.min(px, y1 + Math.round((y1 - y0) * 0.07) + 6);
       var cw = Math.max(8, x1 - x0), ch = Math.max(8, y1 - y0);
       function crop(c) { var t = mkCanvas(cw, ch); t.getContext("2d").drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch); return t; }
@@ -13801,8 +13923,9 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     function heroArt(v) { return FARM.big(v, 512) || FARM.big("cocotte", 512); }
     var HFC = {};
     function hf(name, i) {
-      var key = name + i; if (HFC[key]) return HFC[key];
-      var P = FARM.backPoses(D.v, name); P = P[i % P.length], c = FARM.backFrame(D.v, P, 384);
+      var poses = FARM.backPoses(D.v, name), index = i % poses.length;
+      var key = name + index; if (HFC[key]) return HFC[key];
+      var c = FARM.backFrame(D.v, poses[index], 384);
       return (HFC[key] = { c: c, rim: silh(c, "#ffc890") });
     }
     function hfW(f) { return f.w || (f.w = silh(f.c, "#ffffff")); }
@@ -13818,7 +13941,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (e.skin && e.skin.indexOf("lt_") === 0) { Object.keys(LT.DEFS).forEach(function (m) { if ("lt_" + LT.DEFS[m].id === e.skin) mid = +m; }); }
       var hfront = heroArt(v); HFC = {};
       D = {
-        e: e, v: v, cfg: cfg, sc: DUEL_SC[cfg.scene], mid: mid, key: mid != null ? "lt" + mid : e.type, bname: e.title || (NAMES[e.type] ? NAMES[e.type][1] : "Le boss"), gest: mid != null ? LT_GEST : cfg.gest, idleP: mid != null ? { amp: 0.05, hz: 0.8 } : cfg.idle, bsub: e.superBoss ? "Lieutenant du Grand Boucher" : cfg.sub, dmgK: cfg.dmg * (e.superBoss ? 1.2 * [0.92, 1, 1.1][e.tier == null ? 1 : e.tier] : 1), rk: 0, bm: [], punch: 0, freeUntil: 0, sl: 0, slD: 1, time: 0, q: [], tw: [], pt: [], fl: [], pj: [], wv: [], wins: [], qte: [], lab: null, slowK: 1, slowUntil: 0, shk: 0, hurtT: -9999, flashT: -9999, flashC: "255,255,255",
+        e: e, v: v, cfg: cfg, sc: DUEL_SC[cfg.scene], mid: mid, key: mid != null ? "lt" + mid : e.type, bname: e.title || (NAMES[e.type] ? NAMES[e.type][1] : "Le boss"), gest: mid != null ? LT.duelGesture(LT.info(mid)) : cfg.gest, idleP: mid != null ? { amp: 0.05, hz: 0.8 } : cfg.idle, bsub: e.superBoss ? "Lieutenant du Grand Boucher" : cfg.sub, dmgK: cfg.dmg * (e.superBoss ? 1.2 * [0.92, 1, 1.1][e.tier == null ? 1 : e.tier] : 1), rk: 0, bm: [], punch: 0, freeUntil: 0, sl: 0, slD: 1, time: 0, q: [], tw: [], pt: [], fl: [], pj: [], wv: [], wins: [], qte: [], lab: null, slowK: 1, slowUntil: 0, shk: 0, hurtT: -9999, flashT: -9999, flashC: "255,255,255",
         hp: Math.max(1, Math.round(e.hp)), max: Math.max(1, Math.round(e.maxHp)), brk: 0, broken: false, rage: false, ap: 3, phase: "intro", over: false,
         tH: 0, tO: 0.42, spdH: 1, spdO: cfg.spd * (e.superBoss ? 1.1 : 1), ogreTurns: 0, heroTurns: 0, tapAt: -9999, tapUsed: -9999, jumpAt: -9999, lockUntil: 0, jumpLock: 0, combo: null, lastMove: "",
         hero: { x: 0, z: 0, ox: 0, oy: 0, oz: 0, rot: 0, sq: 1, sx: 1, a: 1, fl: 0, flc: 0, h: 2.2, foot: 0.975, im: null, front: hfront, pose: "idle", poseUntil: 0, poseT: 0, dash: 0, w: null, r: null, rim: null, trail: [] },
@@ -14522,7 +14645,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (h.turned) billboard(h, h.im, h.rim, h.w, h.r, h.trail);
       else {
         var nm = "idle", i;
-        if (D.time < h.poseUntil) { nm = h.pose; i = 0; } else if (D.time < h.dash) { nm = "walk"; i = Math.floor(D.time / 85); } else i = Math.floor(D.time / 230);
+        if (D.time < h.poseUntil) { nm = h.pose; var poses = FARM.backPoses(D.v, nm); i = Math.min(poses.length - 1, Math.floor((D.time - h.poseT) / (h.poseUntil - h.poseT) * poses.length)); } else if (D.time < h.dash) { nm = "walk"; i = Math.floor(D.time / 65); } else i = Math.floor(D.time / 145);
         var f = hf(nm, i); billboard(h, f.c, f.rim, function () { return hfW(f); }, function () { return hfR(f); }, h.trail);
       }
       h.sq = sq0;
@@ -16665,20 +16788,34 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var sx0 = px + 8, sy0 = py + 14.5, sw = 6.8 * sc;
     if (!lite || entLod === 1) ctx.drawImage(GX.shadow(), sx0 - sw, sy0 - sw * 0.34, sw * 2, sw * 0.68);
     var img = entImage(name, o, t, isPlayer);
-    if (t < o.flash) img = silOf(img, isPlayer ? "#ff2d3d" : "#ffffff");
+    if (t < o.flash && (!farmA || Math.floor(t / 42) % 2 === 0)) img = silOf(img, isPlayer ? "#ff2d3d" : "#ffffff");
     else if (!isPlayer && o.wind > 0 && Math.floor(t / 90) % 2 === 0) img = silOf(img, "#ffffff");
     if (o.ghost) ctx.globalAlpha = 0.72;
     if (isPlayer && o.roll && t - o.roll.t0 < 280) {
       var rk = (t - o.roll.t0) / 280, sgn = (o.roll.dx + o.roll.dy) >= 0 ? 1 : -1;
-      ctx.save(); ctx.translate(px + 8, py + 9); ctx.rotate(sgn * rk * Math.PI * 2);
-      if (img && img._pad) { var pdr = img._pad, ur = 16 / 64; ctx.drawImage(img, -8 - pdr[0] * ur, -9 - pdr[1] * ur, (64 + pdr[0] + pdr[2]) * ur, (64 + pdr[1] + pdr[3]) * ur); } else ctx.drawImage(img, -8, -9, 16, 16); ctx.restore();
+      var tuck = Math.sin(rk * Math.PI), ur = dw / 64;
+      ctx.save(); ctx.translate(px + 8, py + 16 - dw * 0.46 + tuck * 1.5);
+      ctx.rotate(sgn * (farmA ? 0.54 * tuck : rk * Math.PI * 2));
+      ctx.scale((ISO ? o._iface : o.face) < 0 ? -1 : 1, 1);
+      if (img._pad) {
+        var pad = img._pad;
+        ctx.drawImage(img, -dw / 2 - pad[0] * ur, -dw * 0.54 - pad[1] * ur,
+          (64 + pad[0] + pad[2]) * ur, (64 + pad[1] + pad[3]) * ur);
+      } else ctx.drawImage(img, -dw / 2, -dw * 0.54, dw, dw);
+      ctx.restore();
     } else {
       var sq = farmA ? (o.mv ? Math.sin(t / 80) * 0.02 : 0) : o.mv ? Math.sin(t / 75) * 0.07 : Math.sin(t / 420 + (o.phase || 0)) * (sc > 1.4 ? 0.03 : 0.018); if (!isPlayer && sp.pf) sq = 0; /* personnage peint : son animation porte déjà le rebond */
       if (mo) sq = mo.sq;
       if (!isPlayer && o.hitT && t - o.hitT < 140) sq -= 0.2 * (1 - (t - o.hitT) / 140);
       var fcs = ISO ? (o._iface || 1) : (o.face < 0 ? -1 : 1), rot = 0, wsq = 0, hitx = t < o.flash ? (Math.floor(t / 32) % 2 ? 1 : -1) : 0;
-      if (!isPlayer && o.wind > 0) { wsq = 1 - o.wind / (o.windMax || 0.4); rot = -fcs * 0.24 * wsq; }
-      else if (lk >= 0 && lk < 1) rot = fcs * (farmA ? 0.1 : 0.26) * Math.sin(lk * Math.PI);
+      if (!isPlayer && o.wind > 0) { wsq = 1 - o.wind / (o.windMax || 0.4); rot = -fcs * 0.15 * wsq; }
+      else if (lk >= 0 && lk < 1) rot = fcs * (farmA ? 0.07 : 0.26) * Math.sin(lk * Math.PI);
+      else if (isPlayer && !farmA && o.guard) { sq = -0.09; rot = -fcs * 0.12; }
+      else if (isPlayer && !farmA && t - o.castPoseT < 440) {
+        var release = Math.sin((t - o.castPoseT) / 440 * Math.PI);
+        sq = release * 0.12; rot = fcs * release * 0.14;
+      }
+      else if (isPlayer && !farmA && t < o.flash) { sq = -0.13; rot = -fcs * 0.19; }
       else if (o.mv && !(sp.frames && !isPlayer) && !(sp.pf && !isPlayer) && !farmA) rot = Math.sin(t / 110 + (o.phase || 0)) * 0.06;
       if (mo && !(!isPlayer && o.wind > 0) && !(lk >= 0 && lk < 1)) rot = mo.rot;
       /* grosse horde : les monstres éloignés et calmes sont copiés tels quels (sans rotation ni déformation), beaucoup plus rapide */
@@ -19171,9 +19308,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     return { feather: feather, get: function (k) { return img[k] || null; }, onReady: function (f) { cbs.push(f); }, all: function () { return Object.keys(HERO_ART).every(function (k) { return SKIP(k) || !!img[k]; }); } };
   })();
-  /* ===== Animations enrichies des monstres (même dessin qu'avant) : à partir des 3 images d'origine de chaque monstre, on calcule
-     un repos (6 images), une marche (8) et une attaque (3). L'image est découpée en fines bandes horizontales décalées et étirées :
-     le corps se penche, respire et rebondit pendant que les pieds restent au sol. Calculé une seule fois, à la première apparition. ===== */
+  /* Les cycles par espèce déforment les poses sources par bandes, avec un appui stable au sol.
+     Les lieutenants ont en plus des attaques dessinées avec leur propre articulation d'arme. */
   var ANX = (function () {
     var T2 = 6.2832, KIND = { slime: "jelly", mushroom: "jelly", toadking: "jelly", mimic: "jelly", bat: "flyer", harpy: "flyer", ghost: "floaty", lich: "floaty", pharaoh: "floaty", cultist: "floaty", medusa: "floaty",
       golem: "heavy", ogre: "heavy", minotaur: "heavy", cyclops: "heavy", grandboucher: "heavy", dragon: "heavy", centaur: "heavy", spider: "crawler", spiderqueen: "crawler", crabking: "crawler", wolf: "runner", lycan: "runner", werewolf: "runner" };
@@ -19222,13 +19358,37 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         atk: [[function (v) { return [-0.06 * v, 1.04]; }, 1.05, -0.03], [function (v) { return [0.08 * v, 1.05]; }, 0.95, 0], [function (v) { return [0.035 * v, 1]; }, 1, -0.02]]
       }
     };
+    function shotPose(lean, height) {
+      return [function (v) { return [lean * v * v, 1]; }, height, 0];
+    }
+    var ranged = [shotPose(0.065, 0.97), shotPose(-0.075, 1.04), shotPose(-0.018, 1)];
+    var rangedTypes = { archer: true, cultist: true, lich: true, pharaoh: true, medusa: true };
+    var lieutenants = {};
+    Object.keys(LT.DEFS).forEach(function (key) {
+      var d = LT.DEFS[key];
+      lieutenants["lt_" + d.id] = d;
+    });
+    lieutenants.grandboucher = LT.info(12);
     function build(name, sp) {
-      var st = STY[KIND[name] || "walker"], vf = sp.vf, i, a, q, L, always = sp.vAlways || sp.animAlways;
-      sp.pf = []; for (i = 0; i < 8; i++) { a = i / 8 * T2; q = st.walk(a); L = Math.sin(a); sp.pf.push(warp(vf[L > 0.38 ? 1 : L < -0.38 ? 2 : 0], q[0], q[1], q[2])); }
-      sp.pi = []; for (i = 0; i < 6; i++) { a = i / 6 * T2; q = st.idle(a); L = Math.sin(a); sp.pi.push(warp(vf[always ? (L > 0.5 ? 1 : L < -0.5 ? 2 : 0) : 0], q[0], q[1], q[2])); }
-      sp.pa = st.atk.map(function (z) { return warp(vf[0], z[0], z[1], z[2]); });
-      var per = sp.vPer || 140, kd = KIND[name] || "walker";
-      sp.pPer = Math.round(per / 2 * (kd === "heavy" ? 1.25 : kd === "crawler" ? 0.8 : 1)); sp.piPer = kd === "heavy" ? 230 : kd === "flyer" ? 110 : 170;
+      var lieutenant = lieutenants[name], kind = lieutenant ? "heavy" : (KIND[name] || "walker");
+      var style = STY[kind], vf = sp.vf;
+      var walk = Array.from({ length: 8 }, function (_, index) {
+        var phase = (index + 0.5) / 8 * T2, stride = Math.sin(phase), q = style.walk(phase);
+        return warp(vf[stride > 0.7 ? 1 : stride < -0.7 ? 2 : 0], q[0], q[1], q[2]);
+      });
+      var idle = Array.from({ length: 6 }, function (_, index) {
+        var phase = index / 6 * T2, flap = Math.sin(phase), q = style.idle(phase);
+        return warp(vf[sp.vAlways ? (flap > 0.5 ? 1 : flap < -0.5 ? 2 : 0) : 0], q[0], q[1], q[2]);
+      });
+      var poses = rangedTypes[name] ? ranged : style.atk;
+      sp.pa = lieutenant ? LT.attackFrames(lieutenant) : poses.map(function (pose, index) {
+        return warp(vf[index === 1 ? 1 : 0], pose[0], pose[1], pose[2]);
+      });
+      sp.pHit = warp(vf[0], function (v) { return [-0.082 * v, 1 + 0.075 * v]; }, 0.92, 0);
+      sp.pPer = { heavy: 102, runner: 47, crawler: 51, jelly: 83, flyer: 55, floaty: 94, walker: 68 }[kind];
+      sp.piPer = { heavy: 210, flyer: 70, floaty: 160, runner: 130 }[kind] || 155;
+      sp.pi = idle;
+      sp.pf = walk;
       return sp;
     }
     return { build: build, KIND: KIND };
