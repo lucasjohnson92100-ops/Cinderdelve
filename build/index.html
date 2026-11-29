@@ -7449,7 +7449,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     loadPainted("img/fable-lieutenants.webp", ["lt_rotisseur","lt_fumaison","lt_grilleur","lt_surgele","lt_charcutier","lt_desosseur","lt_fermier","lt_maire","lt_capitaine"], 3);
     var duelPoses = new Image();
     duelPoses.onload = function () { cache.clear(); };
-    duelPoses.src = "img/fable-attaque-neuf.webp";
+    duelPoses.src = "img/fable-modeles-fiches.webp";
     function attackPoseRow(id) {
       if (id === "cocotte") return 0;
       if (id === "grandboucher" || id === "lt_grandboucher") return 1;
@@ -7925,6 +7925,9 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
         illustration = { image: captainArt, x: 0, y: 0, w: captainArt.naturalWidth, h: captainArt.naturalHeight };
       }
       var attackRow = attackPoseRow(id);
+      if (attackRow >= 0 && duelPoses.complete && duelPoses.naturalWidth) {
+        illustration = { image: duelPoses, x: 0, y: attackRow * 192, w: 192, h: 192 };
+      }
       var attackColumn = state === "wind" ? 0 : state === "strike" ? 1 : state === "recover" ? 2 : -1;
       if (attackRow >= 0 && attackColumn >= 0 && duelPoses.complete && duelPoses.naturalWidth) {
         var phase = frame / (stages[state] - 1);
