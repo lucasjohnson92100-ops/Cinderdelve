@@ -7447,6 +7447,10 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     loadPainted("img/fable-ennemis-1.webp", ["mushroom","ghost","archer","lich","dragon","mimic","spider","cultist","golem","spiderqueen","toadking","pharaoh"], 4);
     loadPainted("img/fable-ennemis-2.webp", ["centaur","werewolf","lycan","minotaur","harpy","medusa","cyclops","crabking","grandboucher","lt_hachoir","lt_saignee","lt_saumure"], 4);
     loadPainted("img/fable-lieutenants.webp", ["lt_rotisseur","lt_fumaison","lt_grilleur","lt_surgele","lt_charcutier","lt_desosseur","lt_fermier","lt_maire","lt_capitaine"], 3);
+    var idlePoses = new Image();
+    idlePoses.onload = function () { cache.clear(); };
+    idlePoses.src = "img/fable-repos.webp";
+    var idleSequence = [0, 0, 1, 1, 0, 0, 0, 1, 0, 2, 2, 0];
     var duelPoses = new Image();
     duelPoses.onload = function () { cache.clear(); };
     duelPoses.src = "img/fable-modeles-fiches.webp";
@@ -7928,6 +7932,9 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if (attackRow >= 0 && duelPoses.complete && duelPoses.naturalWidth) {
         illustration = { image: duelPoses, x: 0, y: attackRow * 192, w: 192, h: 192 };
       }
+      if (attackRow >= 0 && state === "idle" && idlePoses.complete && idlePoses.naturalWidth) {
+        illustration = { image: idlePoses, x: idleSequence[frame] * 192, y: attackRow * 192, w: 192, h: 192 };
+      }
       var attackColumn = state === "wind" ? 0 : state === "strike" ? 1 : state === "recover" ? 2 : -1;
       if (attackRow >= 0 && attackColumn >= 0 && duelPoses.complete && duelPoses.naturalWidth) {
         var phase = frame / (stages[state] - 1);
@@ -7956,6 +7963,10 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       var spec = (isPlayer ? heroes : enemies)[id];
       var speed = spec ? spec[isPlayer ? 6 : 3] : 90, n = stages[action];
       var cadence = action === "walk" ? speed : speed * 2.5;
+      if (action === "idle" && attackPoseRow(id) >= 0) {
+        n = idleSequence.length;
+        cadence = isPlayer ? 470 : 610;
+      }
       return sprite(id,isPlayer,action,Math.floor(Math.max(0,time) / cadence) % n,tool,back);
     }
     return { pose: pose, cycle: cycle, locomotion: locomotion, strideLength: strideLength, registerLieutenants: registerLieutenants };
