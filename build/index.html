@@ -15283,9 +15283,40 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var sx = (Math.random() - 0.5) * D.shk, sy = (Math.random() - 0.5) * D.shk, br = Math.sin(D.time / 1700) * 0.004;
       x.save();
       x.translate(W / 2 + sx, H / 2 + sy); x.rotate(cam.roll + br); x.translate(-W / 2, -H / 2);
-      drawSky(); drawFar(); drawGround(); drawWorld(); drawFx();
+      if (fableSprites) loadDuelArt();
+      if (paintedFarm()) drawFarm();
+      else { drawSky(); drawFar(); drawGround(); }
+      drawWorld(); drawFx();
       x.restore();
       drawGrade(); drawHud(); drawTiming(); drawIntro(t);
+    }
+    var duelFrames = Object.create(null);
+    function loadDuelArt() {
+      if (duelFrames.farm) return;
+      duelFrames.farm = new Image();
+      duelFrames.farm.src = "img/duel-ferme.webp";
+      [["cocotte", 6, 576], ["ogre", 3, 768]].forEach(function (spec) {
+        var sheet = new Image();
+        sheet.onload = function () {
+          duelFrames[spec[0]] = Array.from({length: spec[1]}, function (_, i) {
+            var size = spec[2], frame = document.createElement("canvas");
+            frame.width = frame.height = size;
+            frame.getContext("2d").drawImage(sheet, (i % 3) * size, Math.floor(i / 3) * size, size, size, 0, 0, size, size);
+            return frame;
+          });
+        };
+        sheet.src = "img/duel-" + spec[0] + "-hd.webp";
+      });
+    }
+    function paintedFarm() {
+      return fableSprites && D.cfg.scene === "farm" && duelFrames.farm && duelFrames.farm.naturalWidth;
+    }
+    function drawFarm() {
+      var im = duelFrames.farm, horizon = H * (cam.hz + D.hzo);
+      var scale = Math.max(W * 1.12 / im.width, (horizon + H * 0.09) / (im.height * 0.44),
+        (H * 1.09 - horizon) / (im.height * 0.56));
+      var w = im.width * scale, h = im.height * scale;
+      x.drawImage(im, (W - w) / 2 + Math.sin(cam.yaw) * W * 0.06, horizon - h * 0.44, w, h);
     }
     function drawSky() {
       var sc = D.sc, S = sc.sky, hy = H * (cam.hz + D.hzo), g = x.createLinearGradient(0, -H * 0.2, 0, hy + 4);
@@ -15412,7 +15443,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     function drawWorld() {
       var L = [], h = D.hero, o = D.ogre;
-      D.tufts.forEach(function (q) { var P = proj(q.x, 0, q.z); if (P.z > 0.6 && P.x > -40 && P.x < W + 40 && P.y < H + 40) L.push({ z: P.z, f: drawTuft, a: q, P: P }); });
+      if (!paintedFarm()) D.tufts.forEach(function (q) { var P = proj(q.x, 0, q.z); if (P.z > 0.6 && P.x > -40 && P.x < W + 40 && P.y < H + 40) L.push({ z: P.z, f: drawTuft, a: q, P: P }); });
       L.push({ z: proj(o.x + o.ox, 0, o.z + o.oz).z, f: drawOgre });
       L.push({ z: proj(h.x + h.ox, 0, h.z + h.oz).z, f: drawHero });
       D.petals.forEach(function (q) { var P = proj(q.x, q.y, q.z); if (P.z > 0.5) L.push({ z: P.z, f: drawPetal, a: q, P: P }); });
@@ -15470,6 +15501,10 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           art = COMBAT_ART.pose(id, false, anticipation ? "wind" : "strike", Math.min(0.99, Math.abs(q) / Math.max(0.18, peak)));
         }
         else art = COMBAT_ART.cycle(id, false, o.ox || o.oy ? "walk" : "idle", D.time);
+        if (id === "ogre" && duelFrames.ogre) {
+          var poseIndex = Math.abs(q) <= 0.18 ? 0 : Math.abs(q - D.gest.wind) < Math.abs(q - D.gest.strike) ? 1 : 2;
+          art = duelFrames.ogre[poseIndex];
+        }
         if (art) { billboard(o, art, null, function () { return silOf(art, "#ffffff"); }, null, null); return; }
       }
       var A = ogreArt(), fr = D.cfg.anim ? Math.floor(D.time / (D.cfg.fly ? 200 : 300)) % 3 : (o.ox || o.oy ? Math.floor(D.time / 260) % 3 : 0), idle = Math.sin(D.time / 420) * 0.012;
@@ -15487,6 +15522,12 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         var art = D.time < h.poseUntil
           ? COMBAT_ART.pose(D.v, true, current, (D.time - h.poseT) / (h.poseUntil - h.poseT), tool, !h.turned)
           : COMBAT_ART.cycle(D.v, true, D.time < h.dash ? "walk" : "idle", D.time, tool, !h.turned);
+        if (D.v === "cocotte" && !h.turned && duelFrames.cocotte) {
+          var ready = Math.floor(D.time / 660) % 2;
+          var poses = { wind: 3, strike: 4, recover: 5, cast: 3, parry: 3, hurt: 5, dodge: 5, jump: 2 };
+          var frame = D.time < h.poseUntil ? (poses[current] ?? ready) : D.time < h.dash ? 2 : ready;
+          art = duelFrames.cocotte[frame];
+        }
         billboard(h, art, null, function () { return silOf(art, "#ffffff"); }, function () { return silOf(art, "#ff3030"); }, h.trail);
       }
       else if (h.turned) billboard(h, h.im, h.rim, h.w, h.r, h.trail);
