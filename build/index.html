@@ -7912,6 +7912,26 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
           d.shirt, d.eye, d.big ? 107 : 88 + Number(key) * 2, d.w === "cleaver2" ? "cleaver" : d.w, d.head];
       });
     }
+    var heroSheets = new Map();
+    function modelFrame(id, column) {
+      if (!id || id === "cocotte" || !heroes[id]) return null;
+      if (!heroSheets.has(id)) {
+        heroSheets.set(id, null);
+        var sheet = new Image();
+        sheet.onload = function () {
+          var frames = [0, 1, 2].map(function (i) {
+            var c = mkCanvas(384, 384);
+            c.getContext("2d").drawImage(sheet, i * 384, 0, 384, 384, 0, 0, 384, 384);
+            return c;
+          });
+          heroSheets.set(id, frames);
+          cache.forEach(function (_, key) { if (key.startsWith("h|" + id + "|")) cache.delete(key); });
+        };
+        sheet.src = "img/modele-" + id + ".webp";
+      }
+      var frames = heroSheets.get(id);
+      return frames && frames[column];
+    }
     function sprite(id, isPlayer, state, frame, tool, back, strength) {
       var bank = isPlayer ? heroes : enemies, spec = bank[id];
       if (!spec) return null;
@@ -7925,6 +7945,8 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       ctx.scale(192 / 88, 192 / 88); ctx.translate(44,25); ctx.lineCap = "round"; ctx.lineJoin = "round";
       var q = isPlayer ? heroMotion(id, state, frame, w, amplitude) : motion(state, frame);
       var illustration = painted[id];
+      var fieldModel = isPlayer && modelFrame(id, 0);
+      if (fieldModel) illustration = { image: fieldModel, x: 0, y: 0, w: 384, h: 384 };
       if (id === "cocotte" && captainArt.complete && captainArt.naturalWidth) {
         illustration = { image: captainArt, x: 0, y: 0, w: captainArt.naturalWidth, h: captainArt.naturalHeight };
       }
@@ -7969,7 +7991,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       }
       return sprite(id,isPlayer,action,Math.floor(Math.max(0,time) / cadence) % n,tool,back);
     }
-    return { pose: pose, cycle: cycle, locomotion: locomotion, strideLength: strideLength, registerLieutenants: registerLieutenants };
+    return { modelFrame: modelFrame, pose: pose, cycle: cycle, locomotion: locomotion, strideLength: strideLength, registerLieutenants: registerLieutenants };
   })();
   COMBAT_ART.registerLieutenants(LT.DEFS);
 
@@ -15284,7 +15306,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       x.save();
       x.translate(W / 2 + sx, H / 2 + sy); x.rotate(cam.roll + br); x.translate(-W / 2, -H / 2);
       if (fableSprites) loadDuelArt();
-      if (paintedFarm()) drawFarm();
+      var arena = arenaImage();
+      if (arena) drawArena(arena);
       else { drawSky(); drawFar(); drawGround(); }
       drawWorld(); drawFx();
       x.restore();
@@ -15308,11 +15331,22 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         sheet.src = "img/duel-" + spec[0] + "-hd.webp";
       });
     }
-    function paintedFarm() {
-      return fableSprites && D.cfg.scene === "farm" && duelFrames.farm && duelFrames.farm.naturalWidth;
+    var arenas = Object.create(null);
+    function arenaImage() {
+      if (!fableSprites) return null;
+      var level = state.survMapTheme ?? 10, im;
+      if (level === 10) im = duelFrames.farm;
+      else {
+        if (!arenas[level]) {
+          arenas[level] = new Image();
+          arenas[level].src = "img/arene-" + level + ".webp";
+        }
+        im = arenas[level];
+      }
+      return im && im.naturalWidth ? im : null;
     }
-    function drawFarm() {
-      var im = duelFrames.farm, horizon = H * (cam.hz + D.hzo);
+    function drawArena(im) {
+      var horizon = H * (cam.hz + D.hzo);
       var scale = Math.max(W * 1.12 / im.width, (horizon + H * 0.09) / (im.height * 0.44),
         (H * 1.09 - horizon) / (im.height * 0.56));
       var w = im.width * scale, h = im.height * scale;
@@ -15443,7 +15477,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     function drawWorld() {
       var L = [], h = D.hero, o = D.ogre;
-      if (!paintedFarm()) D.tufts.forEach(function (q) { var P = proj(q.x, 0, q.z); if (P.z > 0.6 && P.x > -40 && P.x < W + 40 && P.y < H + 40) L.push({ z: P.z, f: drawTuft, a: q, P: P }); });
+      if (!arenaImage()) D.tufts.forEach(function (q) { var P = proj(q.x, 0, q.z); if (P.z > 0.6 && P.x > -40 && P.x < W + 40 && P.y < H + 40) L.push({ z: P.z, f: drawTuft, a: q, P: P }); });
       L.push({ z: proj(o.x + o.ox, 0, o.z + o.oz).z, f: drawOgre });
       L.push({ z: proj(h.x + h.ox, 0, h.z + h.oz).z, f: drawHero });
       D.petals.forEach(function (q) { var P = proj(q.x, q.y, q.z); if (P.z > 0.5) L.push({ z: P.z, f: drawPetal, a: q, P: P }); });
@@ -15527,6 +15561,9 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           var poses = { wind: 3, strike: 4, recover: 5, cast: 3, parry: 3, hurt: 5, dodge: 5, jump: 2 };
           var frame = D.time < h.poseUntil ? (poses[current] ?? ready) : D.time < h.dash ? 2 : ready;
           art = duelFrames.cocotte[frame];
+        } else if (D.v !== "cocotte") {
+          var attacking = D.time < h.poseUntil && (current === "strike" || current === "cast");
+          art = COMBAT_ART.modelFrame(D.v, h.turned ? 0 : attacking ? 2 : 1) || art;
         }
         billboard(h, art, null, function () { return silOf(art, "#ffffff"); }, function () { return silOf(art, "#ff3030"); }, h.trail);
       }
@@ -18442,8 +18479,29 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   /* ---- sol mis en cache pour chaque étage ---- */
   var GC = null, GCkey = "", GCminx = 0, GCminy = 0, GCk = 1;
+  var adventureFloors = [], terrainSheet = new Image();
+  terrainSheet.onload = function () {
+    for (var level = 0; level < 13; level++) {
+      var tiles = [];
+      for (var i = 0; i < 16; i++) {
+        var tile = mkCanvas(64, 64);
+        tile.getContext("2d").drawImage(terrainSheet, level % 4 * 256 + i % 4 * 64,
+          Math.floor(level / 4) * 256 + Math.floor(i / 4) * 64, 64, 64, 0, 0, 64, 64);
+        tiles.push(tile);
+      }
+      adventureFloors[level] = tiles;
+    }
+  };
+  terrainSheet.src = "img/sols-aventure.webp";
+  function illustratedFloor(th) {
+    return fableSprites && state.survival && adventureFloors[th];
+  }
+  function floorImage(th, x, y) {
+    var tiles = illustratedFloor(th);
+    return tiles ? tiles[(y % 4) * 4 + x % 4] : FLOORH[th][floorVar(x, y, FLOORH[th].length)];
+  }
   function groundCache(th, kk) {
-    var key = state.floor + "|" + th + "|" + GFX + "|" + kk + "|" + (g ? g.length : 0) + "|" + (state.seed || "");
+    var key = state.floor + "|" + !!illustratedFloor(th) + "|" + th + "|" + GFX + "|" + kk + "|" + (g ? g.length : 0) + "|" + (state.seed || "");
     if (GC && GCkey === key) return GC;
     GCminx = isoX(0, LH) - 30; GCminy = -WALLU - 20;
     var w = Math.ceil(isoX(LW, 0) + 30 - GCminx), h = Math.ceil(isoY(LW, LH) + 30 - GCminy), x, y;
@@ -18453,7 +18511,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
       if (g[y][x] === 1 && !(bprop[y] && bprop[y][x])) continue;
       var hzi = g[y][x] === 0 ? hz[y][x] : 0;
-      isoTile(hzi ? hazTile(th, hzi, 0) : FLOORH[th][floorVar(x, y, FLOORH[th].length)], x, y, 0);
+      isoTile(hzi ? hazTile(th, hzi, 0) : floorImage(th, x, y), x, y, 0);
       var dc = decor[y] && decor[y][x] ? DECORH[th][(decor[y][x] - 1) % DECORH[th].length] : null;
       if (dc && dc.flat) isoTile(dc, x, y, 0);
       // ombre douce au pied des murs voisins
@@ -18803,12 +18861,12 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var R = tileRes(), s = R / TILE, c = mkCanvas(CS * R, CS * R), x = c.getContext("2d"), TH = THEMES[th] || THEMES[0], ox = ccx * CS, oy = ccy * CS, ux, uy, X, Y, i;
       x.imageSmoothingEnabled = true;
       x.setTransform(s, 0, 0, s, -ox * TILE * s, -oy * TILE * s);
-      var FL = FLOORH[th], WL = WALLH[th], TP = TOPH[th], DC = DECORH[th], BP = BPH[th];
+      var FL = illustratedFloor(th) || FLOORH[th], WL = WALLH[th], TP = TOPH[th], DC = DECORH[th], BP = BPH[th];
       for (uy = oy; uy < oy + CS; uy++) for (ux = ox; ux < ox + CS; ux++) {
         X = ((ux % W) + W) % W; Y = ((uy % H) + H) % H;
         var gv = g[Y][X], px0 = ux * TILE, py0 = uy * TILE;
         if (gv === 1 && bprop[Y] && bprop[Y][X]) {
-          x.drawImage(relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
+          x.drawImage(relief(floorImage(th, X, Y)), px0, py0, TILE, TILE);
           if (Y > 0 && g[Y - 1][X] === 1 && !bprop[Y - 1][X]) x.drawImage(AOT, px0, py0);
         } else if (gv === 1) {
           if (Y + 1 < H && g[Y + 1][X] === 0) x.drawImage(relief(WL[wallVar(X, Y, WL.length)], 1.2), px0, py0, TILE, TILE);
@@ -18821,7 +18879,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         } else {
           var hzv = hz[Y] ? hz[Y][X] : 0;
           if (hzv === 3) x.drawImage(relief(hazTile(th, 3, 0), 0.6), px0, py0, TILE, TILE);
-          else x.drawImage(relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
+          else x.drawImage(relief(floorImage(th, X, Y)), px0, py0, TILE, TILE);
           if (!hzv && !BOMB[th] && decor[Y] && decor[Y][X]) x.drawImage(DC[(decor[Y][X] - 1) % DC.length], px0, py0, TILE, TILE);
         }
       }
@@ -18897,7 +18955,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       return c;
     }
     function ground(c, th, tx0, ty0, tx1, ty1, t) {
-      var key = W + "x" + H + "|" + th + "|" + GFX + "|" + GC.ver + "|" + scaleK;
+      var key = W + "x" + H + "|" + !!illustratedFloor(th) + "|" + th + "|" + GFX + "|" + GC.ver + "|" + scaleK;
       if (key !== GC.key) { GC.key = key; GC.map = {}; GC.order = []; }
       var c0 = Math.floor(tx0 / CS), c1 = Math.floor(tx1 / CS), r0 = Math.floor(ty0 / CS), r1 = Math.floor(ty1 / CS), S = CS * TILE;
       GC.max = (c1 - c0 + 3) * (r1 - r0 + 3) + 2; /* blocs visibles + la couronne autour */
@@ -19075,7 +19133,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       x = ((ux % W) + W) % W; y = ((uy % H) + H) % H;
       if (!seen[y][x]) continue;
       if (g[y][x] === 1 && bprop[y] && bprop[y][x]) {
-        ctx.drawImage(FLOORH[th][floorVar(x, y, FLOORH[th].length)], ux * TILE, uy * TILE, TILE + OV, TILE + OV);
+        ctx.drawImage(floorImage(th, x, y), ux * TILE, uy * TILE, TILE + OV, TILE + OV);
         var bpi = BPH[th][bprop[y][x]]; if (bpi && !state.survival) ctx.drawImage(bpi, ux * TILE, uy * TILE - 3, TILE, TILE);
         if (y > 0 && g[y - 1][x] === 1 && !bprop[y - 1][x]) ctx.drawImage(AOT, ux * TILE, uy * TILE);
       } else if (g[y][x] === 1) {
@@ -19090,7 +19148,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       } else {
         var hzv = hz[y] ? hz[y][x] : 0;
         if (hzv) ctx.drawImage(hazTile(th, hzv, Math.floor(t / 420) % 2), ux * TILE, uy * TILE, TILE + OV, TILE + OV);
-        else ctx.drawImage(FLOORH[th][floorVar(x, y, FLOORH[th].length)], ux * TILE, uy * TILE, TILE + OV, TILE + OV);
+        else ctx.drawImage(floorImage(th, x, y), ux * TILE, uy * TILE, TILE + OV, TILE + OV);
         if (decor[y] && decor[y][x]) ctx.drawImage(DECORH[th][(decor[y][x] - 1) % DECORH[th].length], ux * TILE, uy * TILE, TILE, TILE);
         if (y > 0 && g[y - 1][x] === 1) ctx.drawImage(AOT, ux * TILE, uy * TILE);
         if (x > 0 && g[y][x - 1] === 1) ctx.drawImage(AOL, ux * TILE, uy * TILE);
