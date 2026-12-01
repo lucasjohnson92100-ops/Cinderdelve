@@ -14725,8 +14725,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (!D) return;
       D.por = W / H < 0.9; D.hzo = D.por ? 0 : -0.07;
       D.F0 = D.por ? H * 1.05 : H * 1.18;
-      if (D.por) { D.hero.x = -0.7; D.hero.z = 1.2; D.hero.h = 1.45; D.ogre.x = 0.5; D.ogre.z = 7; }
-      else { D.hero.x = -1.7; D.hero.z = 1.4; D.hero.h = 1.75; D.ogre.x = 1.55; D.ogre.z = 6.4; }
+      if (D.por) { D.hero.x = -0.7; D.hero.z = 1.2; D.hero.h = 1.45 * 1.125; D.ogre.x = 0.5; D.ogre.z = 7; }
+      else { D.hero.x = -1.7; D.hero.z = 1.4; D.hero.h = 1.75 * 1.125; D.ogre.x = 1.55; D.ogre.z = 6.4; }
       if (D.shotN) { camT = shot(D.shotN); }
     }
     function heroArt(v) { return FARM.big(v, 512, engravedSprites) || FARM.big("cocotte", 512, engravedSprites); }
@@ -17620,8 +17620,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (isPlayer && state && state.survDeadT0 && now() - state.survDeadT0 > 220) return;
     var sp = SP[name], sc = (o.scale || 1) * (isPlayer && state && HERO.customBase[state.cls] ? 1.4 : (isPlayer && isFarmHero() ? 1.3 : 1));
     if (fableSprites) sc *= 1.21;
+    if (isPlayer && state && state.survival) sc *= 1.25 * castScale();
     var dw = 16 * sc;
-    if (isPlayer && state && state.survival) { sc *= castScale(); dw = 16 * sc; }
     var lo = lungeOffset(o, t), lk = o.lunge ? (t - o.lunge.t0) / 200 : -1;
     if (ISO) lo = [(lo[0] - lo[1]) * 0.75, (lo[0] + lo[1]) * 0.375];
     if (isPlayer) {
