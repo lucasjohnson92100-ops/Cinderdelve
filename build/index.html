@@ -15028,6 +15028,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     function ogreAttack(k) {
       var M = D.cfg.moves[k], hits = M.hits(), h = D.hero, o = D.ogre, first = hits[0], lastH = hits[hits.length - 1], kd = M.kind, jump = kd === "wave" || kd === "leap", melee = kd === "melee";
+      var lead = { shot: 560, rain: 520, swarm: 600, beam: 20 };
+      o.releases = hits.map(function (t) { return D.time + t - (lead[kd] || 0); });
       D.ogreTurns++; D.lastMove = k; if (jump) D.seenJump = true;
       D.combo = { n: hits.length, sc: [], jump: jump };
       label(M.name, D.ogreTurns <= 2 || (jump && !D.jumpTold) ? (jump ? "Glisse vers le haut au moment de l'impact pour SAUTER" : "Tape au moment de l'impact pour PARER") : "", jump ? 2200 : 1700);
@@ -15444,37 +15446,42 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (a.fl > 0.01 && wht) put(typeof wht === "function" ? wht() : wht, a.fl * 0.6 * a.a);
       if (a.flc > 0.01 && red) put(typeof red === "function" ? red() : red, a.flc * 0.75 * a.a);
     }
-    var dragonFrames;
-    function dragonDuelPose(o) {
-      if (!dragonFrames) {
-        dragonFrames = [];
+    function paintedBossPose(id, o) {
+      // Keep only the current encounter's six frames in memory.
+      if (!o.paintedFrames) {
+        var frames = o.paintedFrames = [];
         var sheet = new Image();
         sheet.onload = function () {
+          var w = sheet.naturalWidth / 3, h = sheet.naturalHeight / 2;
           for (var i = 0; i < 6; i++) {
-            var frame = document.createElement("canvas");
-            frame.width = 704; frame.height = 512;
-            frame.getContext("2d").drawImage(sheet, (i % 3) * 704, Math.floor(i / 3) * 512, 704, 512, 0, 0, 704, 512);
-            dragonFrames.push(frame);
+            var frame = mkCanvas(w, h);
+            frame.getContext("2d").drawImage(sheet, (i % 3) * w, Math.floor(i / 3) * h, w, h, 0, 0, w, h);
+            frames.push(frame);
           }
         };
-        sheet.onerror = function () { dragonFrames = []; };
-        sheet.src = "img/dragon-duel.webp";
+        sheet.src = "img/" + id + "-duel.webp";
       }
-      var index;
+      var index = D.time % 2500 < 750 ? 1 : 0;
       if (D.broken || o.fl > 0.3) index = 5;
-      else if (o.pa < -0.15) index = 4;
-      else if (o.pa > 0.38) index = 3;
-      else if (o.pa > 0.12) index = 2;
-      else index = (D.time % 2500 < 750) ? 1 : 0;
-      return dragonFrames[index];
+      else if (o.releases) {
+        for (var i = 0; i < o.releases.length; i++) {
+          var remaining = o.releases[i] - D.time;
+          if (remaining < -170) continue;
+          if (remaining < 65) index = 4;
+          else if (remaining < 350) index = 3;
+          else if (remaining < 650) index = 2;
+          break;
+        }
+      }
+      return o.paintedFrames[index];
     }
     function drawOgre() {
       var o = D.ogre;
       if (fableSprites && !(D.over && D.won && o.a < 0.02)) {
         var id = D.mid != null ? "lt_" + LT.info(D.mid).id : D.cfg.art;
         var q = o.pa, art;
-        if (id === "dragon") {
-          art = dragonDuelPose(o);
+        if (D.mid == null) {
+          art = paintedBossPose(id, o);
           if (art) { billboard(o, art, null, function () { return silOf(art, "#ffffff"); }, null, null); return; }
         }
         if (D.broken || o.fl > 0.35) art = COMBAT_ART.pose(id, false, "hurt", 0.35);
