@@ -14576,7 +14576,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         bulles: { name: "Bulles toxiques", kind: "rain", pct: 0.06, col: "140,255,130", hits: function () { return dHits(4, 1000, 200, 380, 560); } },
         deluge: { name: "Déluge toxique", kind: "rain", pct: 0.05, col: "140,255,130", hits: function () { return dHits(6, 950, 150, 300, 440); } },
         cri: { name: "Cri du marais", kind: "wave", pct: 0.14, hits: function () { return [1700 + DUEL_RR(0, 250)]; } } } },
-    dragon: { art: "dragon", parts: [{ name: "wL", pivot: [24, 34], k: 1, behind: 1 }, { name: "wR", pivot: [40, 34], k: -1, behind: 1 }], gest: { wind: 0.5, strike: -0.45, raise: 0.65 }, idle: { amp: 0.22, hz: 2.2 }, h: 3.9, sw: 1.7, f: 0, anim: 1, fly: 1, sub: "Il garde les cuisines du Boucher", scene: "volcano", dmg: 1.15, spd: 0.8, rspd: 0.95, first: "boules", jumpMove: "queue", pool: ["souffle", "boules", "boules", "queue"], rpool: ["double", "pluie", "souffle", "queue", "boules"],
+    dragon: { art: "dragon", parts: [{ name: "wL", pivot: [24, 34], k: 1, behind: 1 }, { name: "wR", pivot: [40, 34], k: -1, behind: 1 }], gest: { wind: 0.5, strike: -0.45, raise: 0.65 }, idle: { amp: 0.22, hz: 2.2 }, h: 3.9, sw: 1.7, f: 0, anim: 1, sub: "Il garde les cuisines du Boucher", scene: "volcano", dmg: 1.15, spd: 0.8, rspd: 0.95, first: "boules", jumpMove: "queue", pool: ["souffle", "boules", "boules", "queue"], rpool: ["double", "pluie", "souffle", "queue", "boules"],
       moves: {
         souffle: { name: "Souffle de flammes", kind: "beam", pct: 0.16, col: "255,150,50", charge: 1000, hits: function () { return [1700 + DUEL_RR(0, 200)]; } },
         boules: { name: "Boules de feu", kind: "shot", pct: 0.07, col: "255,130,40", sz: 0.18, hits: function () { return dHits(3, 1000, 250, 450, 700); } },
@@ -15425,7 +15425,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     function shadow(px, pz, w, lift) {
       var P = proj(px, 0, pz), r = w * P.k, a = 0.55 / (1 + lift * 0.8);
-      x.save(); x.translate(P.x, P.y); x.scale(1, 0.24); x.fillStyle = "rgba(0,0,0," + a.toFixed(3) + ")"; x.beginPath(); x.arc(0, 0, r, 0, 6.283); x.fill(); x.restore();
+      x.save(); x.translate(P.x, P.y); x.scale(1, 0.24); var shade = x.createRadialGradient(0, 0, 0, 0, 0, r);
+      shade.addColorStop(0, "rgba(10,5,10," + a + ")");
+      shade.addColorStop(0.55, "rgba(10,5,10," + a * 0.65 + ")");
+      shade.addColorStop(1, "rgba(10,5,10,0)");
+      x.fillStyle = shade; x.beginPath(); x.arc(0, 0, r, 0, 6.283); x.fill(); x.restore();
     }
     function billboard(a, im, rim, wht, red, trail) {
       var isB = a === D.ogre, px = a.x + a.ox, pz = a.z + a.oz, fy = isB ? a.fy : 0, P = proj(px, a.oy + fy, pz), hp = isB ? a.h * P.k : a.h * P.k / 0.86, wp = hp * im.width / im.height, ft = isB ? a.foot : a.foot;
@@ -15440,11 +15444,39 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (a.fl > 0.01 && wht) put(typeof wht === "function" ? wht() : wht, a.fl * 0.6 * a.a);
       if (a.flc > 0.01 && red) put(typeof red === "function" ? red() : red, a.flc * 0.75 * a.a);
     }
+    var dragonFrames;
+    function dragonDuelPose(o) {
+      if (!dragonFrames) {
+        dragonFrames = [];
+        var sheet = new Image();
+        sheet.onload = function () {
+          for (var i = 0; i < 6; i++) {
+            var frame = document.createElement("canvas");
+            frame.width = 704; frame.height = 512;
+            frame.getContext("2d").drawImage(sheet, (i % 3) * 704, Math.floor(i / 3) * 512, 704, 512, 0, 0, 704, 512);
+            dragonFrames.push(frame);
+          }
+        };
+        sheet.onerror = function () { dragonFrames = []; };
+        sheet.src = "img/dragon-duel.webp";
+      }
+      var index;
+      if (D.broken || o.fl > 0.3) index = 5;
+      else if (o.pa < -0.15) index = 4;
+      else if (o.pa > 0.38) index = 3;
+      else if (o.pa > 0.12) index = 2;
+      else index = (D.time % 2500 < 750) ? 1 : 0;
+      return dragonFrames[index];
+    }
     function drawOgre() {
       var o = D.ogre;
       if (fableSprites && !(D.over && D.won && o.a < 0.02)) {
         var id = D.mid != null ? "lt_" + LT.info(D.mid).id : D.cfg.art;
         var q = o.pa, art;
+        if (id === "dragon") {
+          art = dragonDuelPose(o);
+          if (art) { billboard(o, art, null, function () { return silOf(art, "#ffffff"); }, null, null); return; }
+        }
         if (D.broken || o.fl > 0.35) art = COMBAT_ART.pose(id, false, "hurt", 0.35);
         else if (Math.abs(q) > 0.18) {
           var anticipation = Math.abs(q - D.gest.wind) < Math.abs(q - D.gest.strike);
