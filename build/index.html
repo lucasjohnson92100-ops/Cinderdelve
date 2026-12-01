@@ -18422,8 +18422,29 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   /* ---- sol mis en cache pour chaque étage ---- */
   var GC = null, GCkey = "", GCminx = 0, GCminy = 0, GCk = 1;
+  // One painted material spans four map tiles in each direction.
+  var survivalSoil = new Image(), soilTheme = -1, soilTiles = [];
+  survivalSoil.src = "img/sols-survie.webp";
+  function soilTile(theme, x, y) {
+    if (!state.survival || !survivalSoil.naturalWidth || theme < 0 || theme > 12) return null;
+    if (soilTheme !== theme) { soilTheme = theme; soilTiles = []; }
+    var col = ((x % 8) + 8) % 8, row = ((y % 8) + 8) % 8, key = row * 8 + col;
+    if (!soilTiles[key]) {
+      var c = mkCanvas(64, 64), brush = c.getContext("2d");
+      var flipX = col >= 4, flipY = row >= 4;
+      var sx = (theme % 4) * 256 + (flipX ? 7 - col : col) * 64;
+      var sy = Math.floor(theme / 4) * 256 + (flipY ? 7 - row : row) * 64;
+      brush.translate(flipX ? 64 : 0, flipY ? 64 : 0);
+      brush.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+      brush.drawImage(survivalSoil, sx, sy, 64, 64, 0, 0, 64, 64);
+      soilTiles[key] = c;
+    }
+    return soilTiles[key];
+  }
+
   function groundCache(th, kk) {
     var key = state.floor + "|" + th + "|" + GFX + "|" + kk + "|" + (g ? g.length : 0) + "|" + (state.seed || "");
+    key += "|" + (state.survival ? survivalSoil.naturalWidth : -1);
     if (GC && GCkey === key) return GC;
     GCminx = isoX(0, LH) - 30; GCminy = -WALLU - 20;
     var w = Math.ceil(isoX(LW, 0) + 30 - GCminx), h = Math.ceil(isoY(LW, LH) + 30 - GCminy), x, y;
@@ -18433,7 +18454,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
       if (g[y][x] === 1 && !(bprop[y] && bprop[y][x])) continue;
       var hzi = g[y][x] === 0 ? hz[y][x] : 0;
-      isoTile(hzi ? hazTile(th, hzi, 0) : FLOORH[th][floorVar(x, y, FLOORH[th].length)], x, y, 0);
+      isoTile(hzi ? hazTile(th, hzi, 0) : soilTile(th, x, y) || FLOORH[th][floorVar(x, y, FLOORH[th].length)], x, y, 0);
       var dc = decor[y] && decor[y][x] ? DECORH[th][(decor[y][x] - 1) % DECORH[th].length] : null;
       if (dc && dc.flat) isoTile(dc, x, y, 0);
       // ombre douce au pied des murs voisins
@@ -18789,12 +18810,13 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var R = tileRes(), s = R / TILE, c = mkCanvas(CS * R, CS * R), x = c.getContext("2d"), TH = THEMES[th] || THEMES[0], ox = ccx * CS, oy = ccy * CS, ux, uy, X, Y, i;
       x.imageSmoothingEnabled = true;
       x.setTransform(s, 0, 0, s, -ox * TILE * s, -oy * TILE * s);
+      var scatter = BOMB[th] && !survivalSoil.naturalWidth;
       var FL = FLOORH[th], WL = WALLH[th], TP = TOPH[th], DC = DECORH[th], BP = BPH[th];
       for (uy = oy; uy < oy + CS; uy++) for (ux = ox; ux < ox + CS; ux++) {
         X = ((ux % W) + W) % W; Y = ((uy % H) + H) % H;
         var gv = g[Y][X], px0 = ux * TILE, py0 = uy * TILE;
         if (gv === 1 && bprop[Y] && bprop[Y][X]) {
-          x.drawImage(relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
+          x.drawImage(soilTile(th, ux, uy) || relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
           if (Y > 0 && g[Y - 1][X] === 1 && !bprop[Y - 1][X]) x.drawImage(AOT, px0, py0);
         } else if (gv === 1) {
           if (Y + 1 < H && g[Y + 1][X] === 0) x.drawImage(relief(WL[wallVar(X, Y, WL.length)], 1.2), px0, py0, TILE, TILE);
@@ -18807,11 +18829,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         } else {
           var hzv = hz[Y] ? hz[Y][X] : 0;
           if (hzv === 3) x.drawImage(relief(hazTile(th, 3, 0), 0.6), px0, py0, TILE, TILE);
-          else x.drawImage(relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
-          if (!hzv && !BOMB[th] && decor[Y] && decor[Y][X]) x.drawImage(DC[(decor[Y][X] - 1) % DC.length], px0, py0, TILE, TILE);
+          else x.drawImage(soilTile(th, ux, uy) || relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
+          if (!hzv && !scatter && decor[Y] && decor[Y][X]) x.drawImage(DC[(decor[Y][X] - 1) % DC.length], px0, py0, TILE, TILE);
         }
       }
-      if (BOMB[th]) {
+      if (scatter) {
         var plain = function (a, b) { var A = ((a % W) + W) % W, B = ((b % H) + H) % H; return g[B][A] === 0 && !(hz[B] && hz[B][A]); };
         for (uy = oy; uy <= oy + CS; uy++) for (ux = ox; ux <= ox + CS; ux++) {
           if (!plain(ux, uy) || !plain(ux - 1, uy) || !plain(ux, uy - 1) || !plain(ux - 1, uy - 1)) continue;
@@ -18884,6 +18906,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     function ground(c, th, tx0, ty0, tx1, ty1, t) {
       var key = W + "x" + H + "|" + th + "|" + GFX + "|" + GC.ver + "|" + scaleK;
+      key += "|" + survivalSoil.naturalWidth;
       if (key !== GC.key) { GC.key = key; GC.map = {}; GC.order = []; }
       var c0 = Math.floor(tx0 / CS), c1 = Math.floor(tx1 / CS), r0 = Math.floor(ty0 / CS), r1 = Math.floor(ty1 / CS), S = CS * TILE;
       GC.max = (c1 - c0 + 3) * (r1 - r0 + 3) + 2; /* blocs visibles + la couronne autour */
