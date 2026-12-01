@@ -18380,7 +18380,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   function wallExposed(x, y) { return (y + 1 < H && g[y + 1][x] === 0) || (x + 1 < W && g[y][x + 1] === 0); }
   function drawWallBody(x, y) {
     var th = themeOf(state.floor), T = TILE, sfl = y + 1 < H && g[y + 1][x] === 0, efl = x + 1 < W && g[y][x + 1] === 0;
-    var tex = WALLH[th][wallVar(x, y, WALLH[th].length)], iw = tex.width;
+    var tex = sceneryWall(th, WALLH[th][wallVar(x, y, WALLH[th].length)]), iw = tex.width;
     var lx = isoX(x * T, (y + 1) * T) - camX, ly = isoY(x * T, (y + 1) * T) - camY, bx = isoX((x + 1) * T, (y + 1) * T) - camX, by = isoY((x + 1) * T, (y + 1) * T) - camY;
     if (sfl) {
       ctx.save(); ctx.transform(IWH / iw, IHH / iw, 0, WALLU / iw, lx, ly - WALLU); ctx.drawImage(tex, -0.4, -0.4, iw + 0.8, iw + 0.8); ctx.restore();
@@ -18392,13 +18392,14 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.beginPath(); ctx.moveTo(bx, by - WALLU); ctx.lineTo(bx + IWH, by - IHH - WALLU); ctx.lineTo(bx + IWH, by - IHH); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + IWH, by - IHH); ctx.stroke();
     }
-    isoTile(TOPH[th], x, y, WALLU);
+    isoTile(sceneryWall(th, TOPH[th]), x, y, WALLU);
     var tx = isoX(x * T, y * T) - camX, ty = isoY(x * T, y * T) - camY - WALLU;
     ctx.strokeStyle = "rgba(255,240,200,0.18)"; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(tx - IWH, ty + IHH); ctx.lineTo(tx, ty); ctx.lineTo(tx + IWH, ty + IHH); ctx.stroke();
   }
   var WCACHE = {}, WCACHEK = 0;
   function wallSprite(x, y, kk) {
     var th = themeOf(state.floor), n = WALLH[th].length, key = th + "|" + wallVar(x, y, n) + "|" + (y + 1 < H && g[y + 1][x] === 0 ? 1 : 0) + (x + 1 < W && g[y][x + 1] === 0 ? 1 : 0) + "|" + GFX + "|" + kk;
+    key += "|" + !!state.survival;
     if (WCACHEK !== kk) { WCACHE = {}; WCACHEK = kk; }
     if (!WCACHE[key]) {
       var cvs = mkCanvas((2 * IWH + 2) * kk, (WALLU + 2 * IHH + 2) * kk), cx = cvs.getContext("2d"), sctx = ctx, scx = camX, scy = camY;
@@ -18422,6 +18423,31 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   /* ---- sol mis en cache pour chaque étage ---- */
   var GC = null, GCkey = "", GCminx = 0, GCminy = 0, GCk = 1;
+  var scenerySheet = new Image(), sceneryCells = [];
+  var sceneryKeys = "pillar sarco statue altar stalag crystal rock obsid iceblock deadtree bush tree pine obelisk armor table candelabra cloudp palm hay scarecrow wagon trough fence cart bench lamp stall fountain billot hooks steel grinder fridge".split(" ");
+  var sceneryIndex = Object.create(null);
+  sceneryKeys.forEach(function (name, i) { sceneryIndex[name] = i; });
+  scenerySheet.onload = function () {
+    for (var i = 0; i < 61; i++) {
+      var tile = mkCanvas(128, 128);
+      tile.getContext("2d").drawImage(scenerySheet, i % 8 * 128, Math.floor(i / 8) * 128, 128, 128, 0, 0, 128, 128);
+      sceneryCells.push(tile);
+    }
+    GCkey = ""; WCACHE = {}; GX.reset();
+  };
+  scenerySheet.src = "img/decors-survie.webp";
+  function sceneryProp(th, name) {
+    return (state.survival && sceneryCells[sceneryIndex[name]]) || BPH[th][name];
+  }
+  function sceneryDecor(th, variant) {
+    var original = DECORH[th][(variant - 1) % DECORH[th].length];
+    if (state.survival && (!original.flat || variant === 1) && sceneryCells[34 + th]) return sceneryCells[34 + th];
+    return original;
+  }
+  function sceneryWall(th, original) {
+    return (state.survival && sceneryCells[48 + th]) || original;
+  }
+
   // One painted material spans four map tiles in each direction.
   var survivalSoil = new Image(), soilTheme = -1, soilTiles = [];
   survivalSoil.src = "img/sols-survie.webp";
@@ -18455,7 +18481,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (g[y][x] === 1 && !(bprop[y] && bprop[y][x])) continue;
       var hzi = g[y][x] === 0 ? hz[y][x] : 0;
       isoTile(hzi ? hazTile(th, hzi, 0) : soilTile(th, x, y) || FLOORH[th][floorVar(x, y, FLOORH[th].length)], x, y, 0);
-      var dc = decor[y] && decor[y][x] ? DECORH[th][(decor[y][x] - 1) % DECORH[th].length] : null;
+      var dc = decor[y] && decor[y][x] ? sceneryDecor(th, decor[y][x]) : null;
       if (dc && dc.flat) isoTile(dc, x, y, 0);
       // ombre douce au pied des murs voisins
       var aoN = y > 0 && g[y - 1][x] === 1, aoW = x > 0 && g[y][x - 1] === 1;
@@ -18598,8 +18624,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var pkey = (p.vx + 0.5) + (p.vy + 0.5);
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
       if (!seen[y][x]) continue;
-      if (g[y][x] === 1) { if (bprop[y][x]) { var bpi2 = BPH[th][bprop[y][x]]; if (bpi2) dr.push({ k: x + y + 1.02, t: 1, x: x, y: y, img: bpi2 }); } else if (wallExposed(x, y) || nearFloor(x, y)) dr.push({ k: x + y + 1, t: 0, x: x, y: y }); }
-      else if (decor[y] && decor[y][x]) { var dp = DECORH[th][(decor[y][x] - 1) % DECORH[th].length]; if (!dp.flat) dr.push({ k: x + y + 1.02, t: 1, x: x, y: y, img: dp }); }
+      if (g[y][x] === 1) { if (bprop[y][x]) { var bpi2 = sceneryProp(th, bprop[y][x]); if (bpi2) dr.push({ k: x + y + 1.02, t: 1, x: x, y: y, img: bpi2 }); } else if (wallExposed(x, y) || nearFloor(x, y)) dr.push({ k: x + y + 1, t: 0, x: x, y: y }); }
+      else if (decor[y] && decor[y][x]) { var dp = sceneryDecor(th, decor[y][x]); if (!dp.flat) dr.push({ k: x + y + 1.02, t: 1, x: x, y: y, img: dp }); }
     }
     for (i = 0; i < items.length; i++) if (seen[items[i].y][items[i].x]) dr.push({ k: items[i].x + items[i].y + 1.03, t: 2, it: items[i] });
     var shown = [];
@@ -18811,7 +18837,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       x.imageSmoothingEnabled = true;
       x.setTransform(s, 0, 0, s, -ox * TILE * s, -oy * TILE * s);
       var scatter = BOMB[th] && !survivalSoil.naturalWidth;
-      var FL = FLOORH[th], WL = WALLH[th], TP = TOPH[th], DC = DECORH[th], BP = BPH[th];
+      var FL = FLOORH[th], WL = WALLH[th], TP = sceneryWall(th, TOPH[th]), DC = DECORH[th], BP = BPH[th];
       for (uy = oy; uy < oy + CS; uy++) for (ux = ox; ux < ox + CS; ux++) {
         X = ((ux % W) + W) % W; Y = ((uy % H) + H) % H;
         var gv = g[Y][X], px0 = ux * TILE, py0 = uy * TILE;
@@ -18819,7 +18845,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           x.drawImage(soilTile(th, ux, uy) || relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
           if (Y > 0 && g[Y - 1][X] === 1 && !bprop[Y - 1][X]) x.drawImage(AOT, px0, py0);
         } else if (gv === 1) {
-          if (Y + 1 < H && g[Y + 1][X] === 0) x.drawImage(relief(WL[wallVar(X, Y, WL.length)], 1.2), px0, py0, TILE, TILE);
+          if (Y + 1 < H && g[Y + 1][X] === 0) x.drawImage(relief(sceneryWall(th, WL[wallVar(X, Y, WL.length)]), 1.2), px0, py0, TILE, TILE);
           else if (nearFloor(X, Y)) {
             x.drawImage(TP, px0, py0, TILE, TILE); x.fillStyle = TH.edge;
             if (X > 0 && g[Y][X - 1] === 0) x.fillRect(px0, py0, 1, TILE);
@@ -18830,7 +18856,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           var hzv = hz[Y] ? hz[Y][X] : 0;
           if (hzv === 3) x.drawImage(relief(hazTile(th, 3, 0), 0.6), px0, py0, TILE, TILE);
           else x.drawImage(soilTile(th, ux, uy) || relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
-          if (!hzv && !scatter && decor[Y] && decor[Y][X]) x.drawImage(DC[(decor[Y][X] - 1) % DC.length], px0, py0, TILE, TILE);
+          if (!hzv && !scatter && decor[Y] && decor[Y][X]) x.drawImage(sceneryDecor(th, decor[Y][X]), px0, py0, TILE, TILE);
         }
       }
       if (scatter) {
@@ -18842,7 +18868,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         }
         for (uy = oy; uy < oy + CS; uy++) for (ux = ox; ux < ox + CS; ux++) {
           X = ((ux % W) + W) % W; Y = ((uy % H) + H) % H;
-          if (g[Y][X] === 0 && !(hz[Y] && hz[Y][X]) && decor[Y] && decor[Y][X]) x.drawImage(DC[(decor[Y][X] - 1) % DC.length], ux * TILE, uy * TILE, TILE, TILE);
+          if (g[Y][X] === 0 && !(hz[Y] && hz[Y][X]) && decor[Y] && decor[Y][X]) x.drawImage(sceneryDecor(th, decor[Y][X]), ux * TILE, uy * TILE, TILE, TILE);
         }
       }
       /* taches d'ombre et de couleur douces : cassent la répétition des dalles */
@@ -19085,7 +19111,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (!seen[y][x]) continue;
       if (g[y][x] === 1 && bprop[y] && bprop[y][x]) {
         ctx.drawImage(FLOORH[th][floorVar(x, y, FLOORH[th].length)], ux * TILE, uy * TILE, TILE + OV, TILE + OV);
-        var bpi = BPH[th][bprop[y][x]]; if (bpi && !state.survival) ctx.drawImage(bpi, ux * TILE, uy * TILE - 3, TILE, TILE);
+        var bpi = sceneryProp(th, bprop[y][x]); if (bpi && !state.survival) ctx.drawImage(bpi, ux * TILE, uy * TILE - 3, TILE, TILE);
         if (y > 0 && g[y - 1][x] === 1 && !bprop[y - 1][x]) ctx.drawImage(AOT, ux * TILE, uy * TILE);
       } else if (g[y][x] === 1) {
         if (y + 1 < H && g[y + 1][x] === 0) ctx.drawImage(WALLH[th][wallVar(x, y, WALLH[th].length)], ux * TILE, uy * TILE, TILE + OV, TILE + OV);
@@ -19100,7 +19126,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         var hzv = hz[y] ? hz[y][x] : 0;
         if (hzv) ctx.drawImage(hazTile(th, hzv, Math.floor(t / 420) % 2), ux * TILE, uy * TILE, TILE + OV, TILE + OV);
         else ctx.drawImage(FLOORH[th][floorVar(x, y, FLOORH[th].length)], ux * TILE, uy * TILE, TILE + OV, TILE + OV);
-        if (decor[y] && decor[y][x]) ctx.drawImage(DECORH[th][(decor[y][x] - 1) % DECORH[th].length], ux * TILE, uy * TILE, TILE, TILE);
+        if (decor[y] && decor[y][x]) ctx.drawImage(sceneryDecor(th, decor[y][x]), ux * TILE, uy * TILE, TILE, TILE);
         if (y > 0 && g[y - 1][x] === 1) ctx.drawImage(AOT, ux * TILE, uy * TILE);
         if (x > 0 && g[y][x - 1] === 1) ctx.drawImage(AOL, ux * TILE, uy * TILE);
         if (x + 1 < W && g[y][x + 1] === 1) ctx.drawImage(AOR, ux * TILE + TILE - 6, uy * TILE);
@@ -19112,7 +19138,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       for (var uy2 = ty0; uy2 <= ty1; uy2++) for (var ux2 = tx0; ux2 <= tx1; ux2++) {
         x = ((ux2 % W) + W) % W; y = ((uy2 % H) + H) % H;
         if (g[y][x] !== 1 || !bprop[y] || !bprop[y][x]) continue;
-        var bpo = BPH[th][bprop[y][x]]; if (!bpo) continue;
+        var bpo = sceneryProp(th, bprop[y][x]); if (!bpo) continue;
         var ocx = ux2 * TILE + 8, ocy = uy2 * TILE + 14, osz = TILE * 1.45, ox0 = ocx - osz / 2, oy0 = uy2 * TILE + TILE - osz + 1;
         ctx.drawImage(GX.soft("0,0,0", 0.6), ocx - 13, ocy - 5, 26, 10);
         var obo = GX.outlined(bpo), opd = obo.pd * osz;
