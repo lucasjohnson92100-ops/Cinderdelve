@@ -1204,6 +1204,8 @@ body.surv:not(.land) #kcombo { right: auto; left: max(8px, env(safe-area-inset-l
 body.surv:not(.land) #kcombo .kc-n { font-size: 1.5rem; }
 body.surv:not(.land) #kcombo .kc-l { font-size: .72rem; }
 body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; transform-origin: 0 0; width: 130px; }
+#lvl-list .painted-upgrade { display:inline-grid; position:relative; flex:none; border-radius:7px; overflow:hidden; }
+#lvl-list .painted-upgrade::after { content:""; position:absolute; inset:0; background-image:url("img/cartes-magie.webp"); background-size:800% 800%; background-position:var(--art-position); box-shadow:inset 0 0 0 1px #b58b54; border-radius:inherit; }
 </style>
 </head>
 <body>
@@ -16205,6 +16207,31 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     return shuffle(picked);
   }
+  var upgradeArtIds = [
+    "fire ice chain meteor heal barrier shock poison vortex eggs pitch milk feathers manure scare",
+    "aura orbit boom summon wolves plumes spikes storm mines scythe sling bees fireworks trail bell turret",
+    "haybale cone crows pillar quake whip acorns frost leech peck gust meteor thorns cleaver hedgehog lucky",
+    "sonar eggbomb hooves javelin horseshoe charge root blood souls necro"
+  ];
+  var upgradeArt = {};
+  upgradeArtIds.forEach(function (row, group) {
+    row.split(" ").forEach(function (id, i) { upgradeArt[(group ? "w:" : "s:") + id] = group * 16 + i; });
+  });
+  function levelCardIcon(option) {
+    var cv = mkCanvas(1, 1);
+    paintIcon(cv, option.icon);
+    var match = /^(w_learn|wevo|merge|w|learn|evo|splv|sp|trans)_(.+)$/.exec(option.id);
+    if (!match) return cv;
+    var family = /^(w_learn|wevo|merge|w)$/.test(match[1]) ? "w:" : "s:";
+    var index = upgradeArt[family + match[2]];
+    if (index == null) return cv;
+    var badge = document.createElement("span");
+    badge.className = "painted-upgrade";
+    badge.setAttribute("aria-hidden", "true");
+    badge.appendChild(cv);
+    badge.style.setProperty("--art-position", (index % 8 * 100 / 7) + "% " + (Math.floor(index / 8) * 100 / 7) + "%");
+    return badge;
+  }
   function fillLevelList() {
     var list = document.getElementById("lvl-list");
     list.innerHTML = "";
@@ -16222,8 +16249,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (o.legend) { var lgb = document.createElement("span"); lgb.className = "sh-combo"; lgb.textContent = "✦ Don légendaire · " + o.tagTxt; b.appendChild(lgb); }
       else if (o.tag && state.survival) { var slb = document.createElement("span"); slb.className = "sh-combo"; slb.textContent = (isNewA ? "★ " : "▣ ") + o.tag; b.appendChild(slb); }
       if (state.survival && (ctg0 || isEvo) && !(o.tag || o.legend)) { var rb0 = document.createElement("span"); rb0.className = "sh-combo"; rb0.textContent = isEvo ? (o.id === "farmevo" ? "⬆\uFE0E Évolution du pouvoir spécial !" : "⬆\uFE0E Évolution !") : "⚡ " + ctg0; b.appendChild(rb0); }
-      var ic = mkCanvas(1, 1);
-      paintIcon(ic, o.icon);
+      var ic = levelCardIcon(o);
       var txt = document.createElement("span");
       txt.className = "txt";
       var ctg = comboTag(o);
@@ -17870,7 +17896,28 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   function pickW(w, r) { var a = 0; for (var i = 0; i < w.length; i++) { a += w[i]; if (r < a) return i; } return 0; }
   function floorVar(x, y, n) { var h = hash2(x, y); return n >= 8 ? pickW(FL_W, h % 100) : h % n; }
   function wallVar(x, y, n) { if (n >= 12 && wdeco[y] && wdeco[y][x] > 0) return wdeco[y][x]; var h = hash2(x + 91, y + 17); return n >= 8 ? pickW(WL_W, h % 100) : h % n; }
-  function hazTile(th, v, fr) { var hh = HZH[th]; return v === 1 ? hh.water[fr] : v === 2 ? hh.lava[fr] : hh.carpet[0]; }
+  var passageSheet = new Image(), paintedPassages = [];
+  passageSheet.onload = function () {
+    for (var i = 0; i < 16; i++) {
+      var tile = mkCanvas(256, 256);
+      tile.getContext("2d").drawImage(passageSheet, i % 4 * 256, Math.floor(i / 4) * 256, 256, 256, 0, 0, 256, 256);
+      paintedPassages.push(tile);
+    }
+    soilTheme = -1; GCkey = ""; GX.reset();
+  };
+  passageSheet.src = "img/passages-survie.webp";
+  function hazTile(th, v, fr) {
+    var hh = HZH[th], original = v === 1 ? hh.water[fr] : v === 2 ? hh.lava[fr] : hh.carpet[0];
+    if (!state.survival || !paintedPassages.length) return original;
+    if (v !== 1 && v !== 2) return paintedPassages[th] || original;
+    if (!original.paintedSurface) {
+      var c = mkCanvas(128, 128), b = c.getContext("2d");
+      b.drawImage(paintedPassages[v === 2 ? 14 : th === 0 || th === 1 ? 15 : 13], 0, 0, 128, 128);
+      b.globalAlpha = 0.30; b.drawImage(original, 0, 0, 128, 128);
+      original.paintedSurface = c;
+    }
+    return original.paintedSurface;
+  }
   var hzT = 0;
   function hazardTick(dt) {
     var hx = Math.floor(p.vx + 0.5), hy = Math.floor(p.vy + 0.5);
@@ -18573,6 +18620,21 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       brush.translate(flipX ? 64 : 0, flipY ? 64 : 0);
       brush.scale(flipX ? -1 : 1, flipY ? -1 : 1);
       brush.drawImage(survivalSoil, sx, sy, 64, 64, 0, 0, 64, 64);
+      if (paintedPassages[theme]) {
+        brush.setTransform(1, 0, 0, 1, 0, 0);
+        var strip = mkCanvas(64, 64), ink = strip.getContext("2d");
+        ink.setTransform(flipX ? -1 : 1, 0, 0, flipY ? -1 : 1, flipX ? 64 : 0, flipY ? 64 : 0);
+        ink.drawImage(paintedPassages[theme], sx % 256, sy % 256, 64, 64, 0, 0, 64, 64);
+        ink.setTransform(1, 0, 0, 1, 0, 0);
+        ink.globalCompositeOperation = "destination-in";
+        for (var line = 0; line < 64; line++) {
+          var centre = 256 + 92 * Math.sin((row * 64 + line) * Math.PI / 256 + theme) - col * 64;
+          var fade = ink.createLinearGradient(centre - 64, 0, centre + 64, 0);
+          fade.addColorStop(0, "transparent"); fade.addColorStop(0.25, "#000"); fade.addColorStop(0.75, "#000"); fade.addColorStop(1, "transparent");
+          ink.fillStyle = fade; ink.fillRect(0, line, 64, 1);
+        }
+        brush.drawImage(strip, 0, 0);
+      }
       soilTiles[key] = c;
     }
     return soilTiles[key];
