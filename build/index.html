@@ -8126,7 +8126,8 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       ctx.scale(192 / 88, 192 / 88); ctx.translate(44,25); ctx.lineCap = "round"; ctx.lineJoin = "round";
       var q = isPlayer ? heroMotion(id, state, frame, w, amplitude) : motion(state, frame);
       var illustration = painted[id];
-      var fieldModel = isPlayer && modelFrame(id, 0);
+      var extended = state === "strike" || (state === "recover" && frame === 0);
+      var fieldModel = isPlayer && modelFrame(id, extended ? 2 : back ? 1 : 0);
       if (fieldModel) illustration = { image: fieldModel, x: 0, y: 0, w: 384, h: 384 };
       if (id === "cocotte" && captainArt.complete && captainArt.naturalWidth) {
         illustration = { image: captainArt, x: 0, y: 0, w: captainArt.naturalWidth, h: captainArt.naturalHeight };
@@ -8159,8 +8160,8 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       var n = stages[action] || stages.idle;
       return sprite(id,isPlayer,stages[action] ? action : "idle",Math.max(0,Math.min(n - 1,Math.floor(progress * n))),tool,back);
     }
-    function locomotion(id, step, amount, tool) {
-      return sprite(id, true, "walk", Math.floor(step * stages.walk) % stages.walk, tool, false, amount);
+    function locomotion(id, step, amount, tool, back) {
+      return sprite(id, true, "walk", Math.floor(step * stages.walk) % stages.walk, tool, back, amount);
     }
     function strideLength(id) {
       var group = movementType[id] || "balanced";
@@ -8181,7 +8182,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
   COMBAT_ART.registerLieutenants(LT.DEFS);
 
   var heroMovement = new WeakMap();
-  function heroTravel(o, t, id, tool) {
+  function heroTravel(o, t, id, tool, back) {
     var tracking = heroMovement.get(o);
     if (!tracking) { tracking = { x: o.vx, y: o.vy, t: t, step: 0, amount: 0 }; heroMovement.set(o, tracking); }
     var dt = Math.max(0, Math.min(45, t - tracking.t)), dx = o.vx - tracking.x, dy = o.vy - tracking.y;
@@ -8196,17 +8197,18 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     } else {
       tracking.amount = Math.max(0, tracking.amount - dt / 145);
     }
-    return tracking.amount >= 0.125 ? COMBAT_ART.locomotion(id, tracking.step, tracking.amount, tool) : null;
+    return tracking.amount >= 0.125 ? COMBAT_ART.locomotion(id, tracking.step, tracking.amount, tool, back) : null;
   }
 
   function combatSprite(name, o, t, isPlayer) {
     var id = isPlayer ? state.variant || state.cls : name;
     var gear = isPlayer && state.equip && state.equip.weapon;
     var tool = isPlayer && (isFarmHero() ? (state.baseWeapon || FARM.weaponOf(id)) : (gear && gear.icon));
-    function action(kind, progress) { return COMBAT_ART.pose(id, isPlayer, kind, progress, tool); }
+    var back = isPlayer && id !== "cocotte" && lastDir[1] < -0.3;
+    function action(kind, progress) { return COMBAT_ART.pose(id, isPlayer, kind, progress, tool, back); }
     var lunge = o.lunge ? t - o.lunge.t0 : Infinity, hit = t - (o.hitT || -Infinity);
     if (isPlayer) {
-      var moving = heroTravel(o, t, id, tool);
+      var moving = heroTravel(o, t, id, tool, back);
       var cast = t - Math.max(o.castPoseT || -Infinity, state.survival ? CAST.t0 : -Infinity);
       if (o.roll && t - o.roll.t0 < 280) return action("dodge", (t - o.roll.t0) / 280);
       if (t < o.flash) return action("hurt", 1 - (o.flash - t) / 140);
@@ -8217,7 +8219,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if (id === "cocotte" && lunge < 245) return action("recover", (lunge - 146) / 99);
       if (lunge < 86) return action("strike", lunge / 86);
       if (lunge < 200) return action("recover", (lunge - 86) / 114);
-      return moving || COMBAT_ART.cycle(id, true, "idle", t, tool);
+      return moving || COMBAT_ART.cycle(id, true, "idle", t, tool, back);
     } else {
       if (o.wind > 0 || o.bs === "wind" || o.chPhase === "wind") {
         var left = o.chPhase === "wind" ? o.chT / 0.65 : o.wind > 0 ? o.wind / (o.windMax || 0.4) : Math.min(1, o.bt || 0);
