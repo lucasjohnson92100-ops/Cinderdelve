@@ -1208,6 +1208,28 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
 #lvl-list .painted-upgrade::after { content:""; position:absolute; inset:0; background-image:url("img/cartes-magie.webp"); background-size:800% 800%; background-position:var(--art-position); box-shadow:inset 0 0 0 1px #b58b54; border-radius:inherit; }
 #lvl-list .harvest-upgrade::after { background-image:url("img/sorts-moisson.webp"); background-size:400% 400%; }
 #lvl-list .passive-gift::after { background-image:url("img/cartes-passifs-dons.webp"); }
+/* Accueil tactile en portrait, y compris les navigateurs qui utilisent un viewport large. */
+@media (orientation: portrait) and (max-width: 600px), (orientation: portrait) and (pointer: coarse) {
+  #home .home-ui {
+    display: flex; flex-direction: column; align-items: center; box-sizing: border-box;
+    overflow-y: auto; touch-action: pan-y; gap: max(6px, 1.5vw);
+    padding: max(14px, env(safe-area-inset-top)) max(4vw, env(safe-area-inset-right))
+             max(4vw, env(safe-area-inset-bottom)) max(4vw, env(safe-area-inset-left));
+  }
+  #home .home-ui > * { flex: none; }
+  #home .home-logo { margin-top: 2vh; }
+  #home .home-tag { margin: 0 0 auto; }
+  #home #home-next { width: 100%; max-width: none; box-sizing: border-box; }
+  #home .home-btns { width: 100%; margin: 0; gap: max(8px, 2vw); }
+  #home .home-btns .home-main { gap: 2vw; }
+  #home .home-btns .home-main .main-btn { min-height: max(64px, 17vw); }
+  #home .home-btns .home-main .main-btn.surv-main { font-size: max(18px, 4.8vw) !important; }
+  #home .home-btns .home-main .main-btn.resume { font-size: max(16px, 4vw); }
+  #home .home-btns .home-row .main-btn small { font-size: max(12px, 3vw) !important; }
+  #home .home-btns .home-row:not(.home-main) .main-btn { min-height: 44px; }
+  #home .home-btns .home-icons { gap: 1vw; justify-content: space-between; flex-wrap: wrap; }
+  #home .home-btns .home-ic { width: max(44px, 12vw); height: max(44px, 12vw); font-size: max(20px, 5.2vw); }
+}
 </style>
 </head>
 <body>
