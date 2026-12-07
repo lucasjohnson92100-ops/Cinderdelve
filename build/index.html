@@ -964,6 +964,11 @@ body.land.surv .chip canvas.ic { width: 12px; height: 12px; }
 #ultban .ub-bub::before { content: ""; position: absolute; left: -11px; top: 50%; margin-top: -5px; border: 5px solid transparent; border-right: 10px solid #fff; border-left-width: 1px; z-index: 1; }
 #ultban .ub-name { position: absolute; z-index: 3; right: 3%; bottom: 6%; background: #ffe03a; color: #e8231a; border: 3px solid #111; padding: .1em .55em; font-family: Impact, 'Arial Black', sans-serif; font-weight: 900; font-style: italic; font-size: clamp(.9rem, min(3vw, 5vh), 1.9rem); text-transform: uppercase; -webkit-text-stroke: 1px #111; text-shadow: 2px 2px 0 #111; transform: rotate(-3deg); box-shadow: 4px 4px 0 #111; animation: ubPop2 .3s cubic-bezier(.2,1.8,.4,1) .4s both; }
 @media (orientation: portrait) { #ultban { width: 96vw; height: 22vh; } }
+@media (max-width: 620px) and (orientation: portrait) {
+  #ultban { width: min(80vw, 320px); height: min(14vh, 108px); }
+  #ultban .ub-bub { display: none; }
+  #ultban .ub-name { max-width: 75%; }
+}
 @keyframes ubDown { from { transform: translateX(-50%) translateY(-130%); } to { transform: translateX(-50%) translateY(0); } }
 @keyframes ubUp { to { transform: translateX(-50%) translateY(-130%); } }
 #ultban.bot { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); animation-name: ubDownB, ubUpB; }
@@ -8897,7 +8902,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     if (floats.length > 28 && !(size > 1.2)) return;
     if (smallScr() && color !== "#ff5a4f" && !(size > 1.2)) {
       var nf = floats.length, isNum = /^[-+]?\d+$/.test(text);
-      if (nf >= 9 || (nf >= 4 && !isNum) || (!isNum && text.length > 14)) return;
+      if ((perf.shed && isNum && nf >= 3) || nf >= 9 || (nf >= 4 && !isNum) || (!isNum && text.length > 14)) return;
     }
     floats.push({ x: tx * TILE + 8, y: ty * TILE + 2, text: text, color: color, t0: now(), s: size || 1 });
   }
@@ -13624,11 +13629,16 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   /* ---- événements ---- */
   // Un chemin de cases adjacentes reste franchissable même quand il tourne autour d'un obstacle.
-  var escapeLane;
+  var escapeLane, escapeWork;
   function survivalEscapeLane() {
     var x0 = Math.round(p.vx), y0 = Math.round(p.vy);
     if (escapeLane && escapeLane.grid === g && escapeLane.x === x0 && escapeLane.y === y0 && gtime < escapeLane.until) return escapeLane;
-    var start = y0 * W + x0, size = W * H, occupied = new Uint8Array(size);
+    var start = y0 * W + x0, size = W * H;
+    if (!escapeWork || escapeWork.queue.length !== size) escapeWork = {
+      occupied: new Uint8Array(size), parent: new Int32Array(size), queue: new Int32Array(size),
+      depth: new Uint8Array(size), distance: new Float32Array(size)
+    };
+    var occupied = escapeWork.occupied; occupied.fill(0);
     var ring = state.survBossUp && state.survRing;
     for (var e of enemies) {
       if (e.hp <= 0 || Math.abs(e.vx - x0) + Math.abs(e.vy - y0) > 18) continue;
@@ -13639,10 +13649,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var previous = escapeLane && escapeLane.grid === g ? escapeLane.goal : start;
     var best = start, parent, bestReach = 0;
     for (var pass = 0; pass < 2; pass++) {
-      var queue = [start], depth = [0], score = -Infinity;
-      parent = new Int32Array(size); parent.fill(-1); parent[start] = start;
+      var queue = escapeWork.queue, depth = escapeWork.depth, count = 1, score = -Infinity;
+      queue[0] = start; depth[0] = 0;
+      parent = escapeWork.parent; parent.fill(-1); parent[start] = start;
       best = start; bestReach = 0;
-      for (var i = 0; i < queue.length; i++) {
+      for (var i = 0; i < count; i++) {
         var cell = queue[i], cx = cell % W, cy = Math.floor(cell / W), d = depth[i];
         var reach = Math.hypot(cx - x0, cy - y0);
         var value = Math.min(10, reach) - 0.12 * (d - reach) - 0.08 * Math.hypot(cx - previous % W, cy - Math.floor(previous / W));
@@ -13654,21 +13665,22 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           if (ring && Math.hypot(nx - ring.x, ny - ring.y) > ring.cur - 0.5 &&
               Math.hypot(nx - ring.x, ny - ring.y) >= Math.hypot(cx - ring.x, cy - ring.y)) continue;
           if (!pass && occupied[next]) continue;
-          parent[next] = cell; queue.push(next); depth.push(d + 1);
+          parent[next] = cell; queue[count] = next; depth[count++] = d + 1;
         }
       }
       if (bestReach >= 4) break;
     }
-    var distance = new Float32Array(size); distance.fill(9);
+    var marker = start, distance = escapeWork.distance; distance.fill(9);
     for (var at = best; at !== start; at = parent[at]) {
       var px = at % W, py = Math.floor(at / W);
+      if (Math.hypot(px - x0, py - y0) >= 2.5) marker = at;
       for (var yy = Math.max(0, py - 2); yy <= Math.min(H - 1, py + 2); yy++)
         for (var xx = Math.max(0, px - 2); xx <= Math.min(W - 1, px + 2); xx++) {
           var key = yy * W + xx;
           distance[key] = Math.min(distance[key], Math.hypot(xx - px, yy - py));
         }
     }
-    return escapeLane = { grid: g, x: x0, y: y0, goal: best, until: gtime + 550, distance: distance };
+    return escapeLane = { grid: g, x: x0, y: y0, goal: best, marker: marker, until: gtime + 550, distance: distance };
   }
   function laneDistance(lane, x, y) {
     return lane.distance[Math.round(y) * W + Math.round(x)] ?? 9;
@@ -13690,6 +13702,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var swT = MD.swarm || "bat";
       for (i = -5; i <= 5; i++) survSpawnScaled(swT, p.vx + ox * 7 - oy * i, p.vy + oy * 7 + ox * i);
     } else if (r < 0.45) {
+      state.escapeHintUntil = gtime + 2400;
       banner("Encerclement !", "#ff5a4f", 1500, 30); sfx("warn");
       var pool = MD.ring;
       for (var k = 0; k < 14; k++) { var an = k / 14 * 6.283; survSpawnScaled(pool[rnd(pool.length)], p.vx + Math.cos(an) * 5, p.vy + Math.sin(an) * 5); }
@@ -15091,6 +15104,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (forceN) n = Math.min(capW - enemies.length, forceN);
     if (cycW < BAL.earlyN.length) n = Math.max(1, Math.round(n * BAL.earlyN[cycW])); /* début de partie plus léger */
     if (WT && WT.ring) ringMode = true;
+    if (ringMode || layout === "wall") state.escapeHintUntil = gtime + 2400;
     var wallOffs = null, swarmPool = null, gapC = 0;
     if (layout === "wall") { wallOffs = []; gapC = (Math.random() - 0.5) * 8; for (var wi = 0; wi < n + 4; wi++) { var wlt = (wi - (n + 3) / 2) * 1.15; if (Math.abs(wlt - gapC) > 1.9) wallOffs.push(wlt); } n = Math.min(n, wallOffs.length); }
     if (layout === "swarm") { swarmPool = ["bat", "harpy", "wolf", "goblin", "spider", "slime"].filter(function (t) { return pool.indexOf(t) >= 0; }); if (!swarmPool.length) swarmPool = pool; }
@@ -20062,7 +20076,20 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       ctx.restore();
     }
 
-    if (SV) GX.pools(ctx, t, th, vw, vh, camX, camY);
+    if (SV && gtime < state.escapeHintUntil) {
+      var lane = survivalEscapeLane(), mx = lane.marker % W, my = Math.floor(lane.marker / W);
+      if (mx !== lane.x || my !== lane.y) {
+        ctx.save(); ctx.translate(mx * TILE + 8, my * TILE + 8);
+        ctx.rotate(Math.atan2(my - p.vy, mx - p.vx));
+        ctx.beginPath();
+        for (var edge of [-1, 1]) {
+          ctx.moveTo(-4, edge * 8); ctx.lineTo(1, edge * 8); ctx.lineTo(4, edge * 6);
+        }
+        ctx.lineWidth = 3; ctx.strokeStyle = "#183432"; ctx.stroke();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = "#99f2c5"; ctx.stroke(); ctx.restore();
+      }
+    }
+    if (SV && !(smallScr() && perf.shed)) GX.pools(ctx, t, th, vw, vh, camX, camY);
     FX2.under(ctx, t);
     var list = collectTopEnemies(vw, vh);
     /* la fluidité passe avant tout : plus il y a de monstres, ou plus le jeu ralentit, plus les monstres ordinaires sont dessinés simplement (les boss et les élites gardent tous leurs détails) */
