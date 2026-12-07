@@ -9888,6 +9888,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         if (sx) { var h1 = bodyHit(cx + sx, cy, r); if (!h1) cx += sx; else hit = h1; }
         if (sy) { var h2 = bodyHit(cx, cy + sy, r); if (!h2) cy += sy; else hit = hit || h2; }
       }
+      if (state && state.survival && o !== p && o.type && !o.survivalBoss && !o.boss &&
+          Math.abs(o.vx - p.vx) + Math.abs(o.vy - p.vy) < 18) {
+        var lane = survivalEscapeLane(), clearance = laneDistance(lane, cx - 0.5, cy - 0.5);
+        if (clearance < 1.5 && clearance < laneDistance(lane, o.vx, o.vy)) break;
+      }
       o.vx = cx - 0.5; o.vy = cy - 0.5;
     }
     return hit;
@@ -10395,6 +10400,16 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           if (e.wob <= 0) { e.wob = 0.25 + Math.random() * 0.35; e.wobA = (Math.random() - 0.5) * 2.6; }
           var ca = Math.cos(e.wobA), sa = Math.sin(e.wobA), nx2 = mvx * ca - mvy * sa, ny2 = mvx * sa + mvy * ca;
           mvx = nx2; mvy = ny2;
+        }
+      }
+      if (state.survival && !e.boss && !e.survivalBoss && d < 14) {
+        var lane = survivalEscapeLane(), room = laneDistance(lane, e.vx, e.vy);
+        if (room < 1.5) {
+          var widest = room;
+          for (var dir of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            var tx = e.x + dir[0], ty = e.y + dir[1], space = laneDistance(lane, tx, ty);
+            if (space > widest && inb(tx, ty) && !g[ty][tx]) { widest = space; mvx = dir[0]; mvy = dir[1]; }
+          }
         }
       }
       var ox = e.vx, oy = e.vy;
@@ -13608,9 +13623,59 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
   }
   /* ---- événements ---- */
+  // Un chemin de cases adjacentes reste franchissable même quand il tourne autour d'un obstacle.
+  var escapeLane;
+  function survivalEscapeLane() {
+    var x0 = Math.round(p.vx), y0 = Math.round(p.vy);
+    if (escapeLane && escapeLane.grid === g && escapeLane.x === x0 && escapeLane.y === y0 && gtime < escapeLane.until) return escapeLane;
+    var start = y0 * W + x0, size = W * H, occupied = new Uint8Array(size);
+    var ring = state.survBossUp && state.survRing;
+    for (var e of enemies) {
+      if (e.hp <= 0 || Math.abs(e.vx - x0) + Math.abs(e.vy - y0) > 18) continue;
+      for (var y = Math.max(0, Math.floor(e.vy - 1)); y <= Math.min(H - 1, Math.ceil(e.vy + 1)); y++)
+        for (var x = Math.max(0, Math.floor(e.vx - 1)); x <= Math.min(W - 1, Math.ceil(e.vx + 1)); x++)
+          if (Math.hypot(x - e.vx, y - e.vy) < (e.r || 0.4) + 0.85) occupied[y * W + x] = 1;
+    }
+    var previous = escapeLane && escapeLane.grid === g ? escapeLane.goal : start;
+    var best = start, parent, bestReach = 0;
+    for (var pass = 0; pass < 2; pass++) {
+      var queue = [start], depth = [0], score = -Infinity;
+      parent = new Int32Array(size); parent.fill(-1); parent[start] = start;
+      best = start; bestReach = 0;
+      for (var i = 0; i < queue.length; i++) {
+        var cell = queue[i], cx = cell % W, cy = Math.floor(cell / W), d = depth[i];
+        var reach = Math.hypot(cx - x0, cy - y0);
+        var value = Math.min(10, reach) - 0.12 * (d - reach) - 0.08 * Math.hypot(cx - previous % W, cy - Math.floor(previous / W));
+        if (value > score) { score = value; best = cell; bestReach = reach; }
+        if (d >= 14) continue;
+        for (var next of [cell - W, cell + W, cell - 1, cell + 1]) {
+          var nx = next % W, ny = Math.floor(next / W);
+          if (nx < 1 || nx >= W - 1 || ny < 1 || ny >= H - 1 || parent[next] !== -1 || g[ny][nx] || hz[ny][nx] === 2) continue;
+          if (ring && Math.hypot(nx - ring.x, ny - ring.y) > ring.cur - 0.5 &&
+              Math.hypot(nx - ring.x, ny - ring.y) >= Math.hypot(cx - ring.x, cy - ring.y)) continue;
+          if (!pass && occupied[next]) continue;
+          parent[next] = cell; queue.push(next); depth.push(d + 1);
+        }
+      }
+      if (bestReach >= 4) break;
+    }
+    var distance = new Float32Array(size); distance.fill(9);
+    for (var at = best; at !== start; at = parent[at]) {
+      var px = at % W, py = Math.floor(at / W);
+      for (var yy = Math.max(0, py - 2); yy <= Math.min(H - 1, py + 2); yy++)
+        for (var xx = Math.max(0, px - 2); xx <= Math.min(W - 1, px + 2); xx++) {
+          var key = yy * W + xx;
+          distance[key] = Math.min(distance[key], Math.hypot(xx - px, yy - py));
+        }
+    }
+    return escapeLane = { grid: g, x: x0, y: y0, goal: best, until: gtime + 550, distance: distance };
+  }
+  function laneDistance(lane, x, y) {
+    return lane.distance[Math.round(y) * W + Math.round(x)] ?? 9;
+  }
   function survSpawnScaled(type, x, y) {
     x = Math.max(1, Math.min(W - 2, Math.round(x))); y = Math.max(1, Math.min(H - 2, Math.round(y)));
-    var fz = survFreeNear(x, y); x = fz[0]; y = fz[1]; var ofz = survOffTile(x, y); if (ofz) { x = ofz[0]; y = ofz[1]; }
+    var fz = survFreeNear(x, y); x = fz[0]; y = fz[1]; var ofz = survOffTile(x, y); if (!ofz || laneDistance(survivalEscapeLane(), ofz[0], ofz[1]) < 2) return null; x = ofz[0]; y = ofz[1];
     var e = mk(type, x, y), cyc0 = state.survCycle || 0; e.aggro = true;
     e.hp = e.maxHp = survFoeHp(e, 0.3); e.atk = Math.round(e.atk * survAtkMul()); e.spd *= survSpdMul() * Math.min(1.3, 0.98 + cyc0 * 0.05);
     var tnt3 = survTintFor(type); if (tnt3) e.mt = tnt3;
@@ -13635,11 +13700,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     } else if (r < 0.80) {
       banner("Embuscade d'élites !", "#ffb02e", 1600, 28); sfx("warn");
       var ep = MD.c;
-      for (i = 0; i < 4; i++) { e = survSpawnScaled(ep[rnd(ep.length)], p.vx + Math.cos(i * 1.5708 + a) * 6, p.vy + Math.sin(i * 1.5708 + a) * 6); survEliteify(e); }
+      for (i = 0; i < 4; i++) { e = survSpawnScaled(ep[rnd(ep.length)], p.vx + Math.cos(i * 1.5708 + a) * 6, p.vy + Math.sin(i * 1.5708 + a) * 6); if (e) survEliteify(e); }
     } else {
       banner("Pluie de kamikazes !", "#ff3b3b", 1500, 28); sfx("warn");
       var kp = MD.a.concat(MD.b);
-      for (i = 0; i < 9; i++) { var ka = a + i / 9 * 6.283; e = survSpawnScaled(kp[rnd(kp.length)], p.vx + Math.cos(ka) * 9, p.vy + Math.sin(ka) * 9); e.kami = true; e.spd *= 1.3; e.atk = Math.round(e.atk * 1.4); }
+      for (i = 0; i < 9; i++) { var ka = a + i / 9 * 6.283; e = survSpawnScaled(kp[rnd(kp.length)], p.vx + Math.cos(ka) * 9, p.vy + Math.sin(ka) * 9); if (!e) continue; e.kami = true; e.spd *= 1.3; e.atk = Math.round(e.atk * 1.4); }
     }
   }
   function genSurvivalArena() {
@@ -15033,14 +15098,15 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     while (placed < n && tries < 90) {
       tries++;
       if (!ringMode && packIdx % packN === 0) { packA = survPackAngle(packA); packType = pool[rnd(pool.length)]; packId = ++survPackSeq; }
-      var a = ringMode ? a0 + placed / n * 6.283 + (Math.random() - 0.5) * 0.25 : packA, r = ringMode ? 10 + Math.random() * 1.5 : 11 + Math.random() * 1.2;
+      var a = ringMode ? a0 + ((tries - 1) % n) / n * 6.283 + (Math.random() - 0.5) * 0.25 : packA, r = ringMode ? 10 + Math.random() * 1.5 : 11 + Math.random() * 1.2;
       var lat = ringMode ? 0 : ((packIdx % packN) - (packN - 1) / 2) * 1.15, rowOff = ringMode ? 0 : (packIdx % 2) * 0.9;
-      if (wallOffs) { if (placed >= wallOffs.length) break; lat = wallOffs[placed]; rowOff = (placed % 2) * 0.7; r = 11.5; }
+      if (wallOffs) { if (tries > wallOffs.length) break; lat = wallOffs[tries - 1]; rowOff = ((tries - 1) % 2) * 0.7; r = 11.5; }
       else if (layout === "swarm") { lat = (Math.random() - 0.5) * 9; rowOff = placed * 0.32; }
       var ex = Math.round(p.x + Math.cos(a) * (r + rowOff) - Math.sin(a) * lat), ey = Math.round(p.y + Math.sin(a) * (r + rowOff) + Math.cos(a) * lat);
       if (!inb(ex, ey) || g[ey][ex] !== 0) { var fr = survFreeNear(ex, ey); ex = fr[0]; ey = fr[1]; if (!inb(ex, ey) || g[ey][ex] !== 0) { if (!ringMode) packIdx++; continue; } }
       var offp = survOffTile(ex, ey); if (!offp) { if (!ringMode) packIdx++; continue; } ex = offp[0]; ey = offp[1];
       if (!ringMode) packIdx++;
+      if (laneDistance(survivalEscapeLane(), ex, ey) < 2) continue;
       var type = swarmPool ? swarmPool[rnd(swarmPool.length)] : (ringMode ? pool[rnd(pool.length)] : packType), e = mk(type, ex, ey);
       if (!ringMode) { e.pack = packId; batchFoes.push(e); } e.aggro = true; var tnt = survTintFor(type); if (tnt) e.mt = tnt;
       var cyc0 = state.survCycle || 0, cycMul = survHpMul();
