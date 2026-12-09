@@ -8103,6 +8103,14 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
           d.shirt, d.eye, d.big ? 107 : 88 + Number(key) * 2, d.w === "cleaver2" ? "cleaver" : d.w, d.head];
       });
     }
+    var strideSheets = new Map();
+    function fableStride(id) {
+      if(!(" cochon meuh canard lapin mouton cheval oie bouc chien dinde ane chat paon taureau coq pintade lama cavia ").includes(" "+id+" ")) return null;
+      if(!strideSheets.has(id)){ var im=new Image(); strideSheets.set(id,null);
+        im.onload=function(){ strideSheets.set(id,im); cache.forEach(function(_,k){ if(k.startsWith("h|"+id+"|walk|")) cache.delete(k); }); };
+        im.src="img/foulee-"+id+".webp";
+      } return strideSheets.get(id);
+    }
     var heroSheets = new Map();
     function modelFrame(id, column) {
       if (!id || id === "cocotte" || !heroes[id]) return null;
@@ -8129,11 +8137,12 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       var w = isPlayer ? tool || spec[4] : "";
       var amplitude = Math.round((strength ?? 1) * 4) / 4;
       var key = (isPlayer ? "h" : "m") + "|" + id + "|" + state + "|" + frame + "|" + w + "|" + !!back + "|" + amplitude;
+      var detailed = isPlayer && nocturneRun(); if(detailed) key += "|nocturne";
       var existing = cache.get(key);
       if (existing) { cache.delete(key); cache.set(key, existing); return existing; }
-      var c = document.createElement("canvas"); c.width = c.height = 192;
+      var c = document.createElement("canvas"); c.width = c.height = detailed ? 288 : 192;
       var ctx = c.getContext("2d");
-      ctx.scale(192 / 88, 192 / 88); ctx.translate(44,25); ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.scale(c.width / 88, c.height / 88); ctx.translate(44,25); ctx.lineCap = "round"; ctx.lineJoin = "round";
       var q = isPlayer ? heroMotion(id, state, frame, w, amplitude) : motion(state, frame);
       var illustration = painted[id];
       var extended = state === "strike" || (state === "recover" && frame === 0);
@@ -8150,8 +8159,17 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
         illustration = { image: idlePoses, x: idleSequence[frame] * 192, y: attackRow * 192, w: 192, h: 192 };
       }
       var attackColumn = state === "wind" ? 0 : state === "strike" ? 1 : state === "recover" ? 2 : -1;
-      if (id === "cocotte" && !back && captainSequence[state] && captainFrames.complete && captainFrames.naturalWidth) {
+      var strideSheet = detailed && state === "walk" && fableStride(id);
+      if(strideSheet) {
+        var phase = (frame+.5) * Math.PI/4, swing = Math.sin(phase);
+        var col = (back?2:0)+(swing<0?1:0);
+        ctx.save(); ctx.translate(q.shift*.7,57+q.bob*.55); ctx.rotate(q.lean*.55 + Math.cos(phase)*.021*amplitude);
+        ctx.scale(1/q.squash,q.squash);
+        ctx.drawImage(strideSheet,col*256,0,256,256,-32,-64,64,64);
+        ctx.restore();
+      } else if (id === "cocotte" && !back && captainSequence[state] && captainFrames.complete && captainFrames.naturalWidth) {
         var cel = captainSequence[state][frame % captainSequence[state].length];
+        if(detailed && state==="walk"){ ctx.translate(q.shift*.7,57+q.bob*.55);ctx.rotate(q.lean*.42);ctx.scale(1/q.squash,q.squash);ctx.translate(0,-57); }
         var edge = captainFrames.naturalWidth / 4;
         ctx.drawImage(captainFrames, cel % 4 * edge, Math.floor(cel / 4) * edge, edge, edge, -34 + (q.shift || 0) * 0.35, -8, 68, 68);
       } else if (attackRow >= 0 && attackColumn >= 0 && duelPoses.complete && duelPoses.naturalWidth) {
@@ -8224,9 +8242,9 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if (t < o.flash) return action("hurt", 1 - (o.flash - t) / 140);
       if (cast >= 0 && cast < 440) return action("cast", cast / 440);
       if (o.guard && lunge >= 200) return action("parry", (gtime - o.guardT) / 220);
-      if (id === "cocotte" && lunge < 66) return action("wind", lunge / 66);
-      if (id === "cocotte" && lunge < 146) return action("strike", (lunge - 66) / 80);
-      if (id === "cocotte" && lunge < 245) return action("recover", (lunge - 146) / 99);
+      if ((id === "cocotte" || nocturneRun()) && lunge < 66) return action("wind", lunge / 66);
+      if ((id === "cocotte" || nocturneRun()) && lunge < 146) return action("strike", (lunge - 66) / 80);
+      if ((id === "cocotte" || nocturneRun()) && lunge < 245) return action("recover", (lunge - 146) / 99);
       if (lunge < 86) return action("strike", lunge / 86);
       if (lunge < 200) return action("recover", (lunge - 86) / 114);
       return moving || COMBAT_ART.cycle(id, true, "idle", t, tool, back);
@@ -18395,7 +18413,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   function drawEnt(name, o, t, isPlayer) {
     if (isPlayer && state && state.survDeadT0 && now() - state.survDeadT0 > 220) return;
     var sp = SP[name], sc = (o.scale || 1) * (isPlayer && state && HERO.customBase[state.cls] ? 1.4 : (isPlayer && isFarmHero() ? 1.3 : 1));
-    if (fableSprites) sc *= 1.21;
+    if (fableSprites) sc *= isPlayer && nocturneRun() ? 1.65 : 1.21;
     if (isPlayer && state && state.survival) sc *= 1.25 * castScale();
     var dw = 16 * sc;
     var lo = lungeOffset(o, t), lk = o.lunge ? (t - o.lunge.t0) / 200 : -1;
@@ -18546,6 +18564,24 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     soilTheme = -1; GCkey = ""; GX.reset();
   };
   passageSheet.src = "img/passages-survie.webp";
+  var banks = new Map();
+  function shoreTile(th,v,fr,x,y) {
+    var tile=hazTile(th,v,fr);
+    if(!nocturneRun() || (v!==1 && v!==2)) return tile;
+    function differs(dx,dy){return (hz[(y+dy+H)%H]||[])[(x+dx+W)%W]!==v;}
+    var mask=+differs(0,-1)+2*differs(1,0)+4*differs(0,1)+8*differs(-1,0);
+    if(!mask)return tile;
+    var k=[th,v,fr,mask].join("|"); if(banks.has(k))return banks.get(k);
+    var c=mkCanvas(64,64), b=c.getContext("2d");
+    b.drawImage(tile,0,0,64,64);
+    for(var i=0;i<4;i++){ if(mask&(1<<i)){
+      b.save(); b.translate(32,32); b.rotate(i*Math.PI/2); b.translate(-32,-32);
+      b.beginPath(); b.moveTo(0,0); b.lineTo(64,0); b.lineTo(64,5); b.bezierCurveTo(45,2,24,12,0,5); b.closePath();
+      b.globalCompositeOperation="destination-out"; b.fill(); b.globalCompositeOperation="source-atop";
+      b.strokeStyle=v===1?"rgba(183,225,222,.53)":"rgba(249,152,69,.65)";b.lineWidth=2;b.stroke(); b.restore();
+    }}
+    banks.set(k,c);return c;
+  }
   function hazTile(th, v, fr) {
     var hh = HZH[th], original = v === 1 ? hh.water[fr] : v === 2 ? hh.lava[fr] : hh.carpet[0];
     if (!state.survival || !paintedPassages.length) return original;
@@ -19236,7 +19272,19 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   function sceneryProp(th, name) {
     return (state.survival && sceneryCells[sceneryIndex[name]]) || BPH[th][name];
   }
+  function nocturneRun() { return !!(fableSprites && state && state.survival); }
+  var fableDetails = [], detailsImage = new Image();
+  detailsImage.onload = function () {
+    [10,11,6,4,1,0,7,2,3,5,9,8,13,14,15,16,17,12].forEach(function(id,i){
+      var tile = mkCanvas(192,192);
+      tile.getContext("2d").drawImage(detailsImage,(i%6)*192,Math.floor(i/6)*192,192,192,0,0,192,192);
+      tile.flat = true; fableDetails[id] = tile;
+    });
+    GCkey=""; GX.reset();
+  };
+  detailsImage.src="img/fable-details.webp";
   function sceneryDecor(th, variant) {
+    if(nocturneRun() && variant%3===1 && fableDetails[state.survMapTheme]) return fableDetails[state.survMapTheme];
     var original = DECORH[th][(variant - 1) % DECORH[th].length];
     if (state.survival && (!original.flat || variant === 1) && sceneryCells[34 + th]) return sceneryCells[34 + th];
     return original;
@@ -19281,7 +19329,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
 
   function groundCache(th, kk) {
-    var key = state.floor + "|" + th + "|" + GFX + "|" + kk + "|" + (g ? g.length : 0) + "|" + (state.seed || "");
+    var key = (nocturneRun()?state.survMapTheme:"-") + "|" + state.floor + "|" + th + "|" + GFX + "|" + kk + "|" + (g ? g.length : 0) + "|" + (state.seed || "");
     key += "|" + (state.survival ? survivalSoil.naturalWidth : -1);
     if (GC && GCkey === key) return GC;
     GCminx = isoX(0, LH) - 30; GCminy = -WALLU - 20;
@@ -19775,7 +19823,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       return c;
     }
     function ground(c, th, tx0, ty0, tx1, ty1, t) {
-      var key = W + "x" + H + "|" + th + "|" + GFX + "|" + GC.ver + "|" + scaleK;
+      var key = (nocturneRun()?state.survMapTheme:"-") + "|" + W + "x" + H + "|" + th + "|" + GFX + "|" + GC.ver + "|" + scaleK;
       key += "|" + survivalSoil.naturalWidth;
       if (key !== GC.key) { GC.key = key; GC.map = {}; GC.order = []; }
       var c0 = Math.floor(tx0 / CS), c1 = Math.floor(tx1 / CS), r0 = Math.floor(ty0 / CS), r1 = Math.floor(ty1 / CS), S = CS * TILE;
@@ -19789,7 +19837,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       for (var uy = ty0; uy <= ty1; uy++) for (var ux = tx0; ux <= tx1; ux++) {
         var X = ((ux % W) + W) % W, Y = ((uy % H) + H) % H, hv = hz[Y] ? hz[Y][X] : 0;
         if (hv !== 1 && hv !== 2) continue;
-        c.drawImage(hazTile(th, hv, fr), ux * TILE, uy * TILE, TILE, TILE);
+        c.drawImage(shoreTile(th, hv, fr,X,Y), ux * TILE, uy * TILE, TILE, TILE);
         if (Y > 0 && g[Y - 1][X] === 1) c.drawImage(AOT, ux * TILE, uy * TILE);
         if (X > 0 && g[Y][X - 1] === 1) c.drawImage(AOL, ux * TILE, uy * TILE);
         if (X + 1 < W && g[Y][X + 1] === 1) c.drawImage(AOR, ux * TILE + TILE - 6, uy * TILE);
