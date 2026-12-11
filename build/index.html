@@ -8133,6 +8133,21 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       var stretch = 1 + (lift - 0.5) * step.bounce * 0.025 * amplitude;
       ctx.scale(1 / stretch, stretch);
     }
+    // Échantillon réduit, lu seulement à la création d'une pose en appui.
+    var footProbe = mkCanvas(48, 48).getContext("2d", { willReadFrequently: true });
+    function measureFootLine(image) {
+      footProbe.clearRect(0, 0, 48, 48);
+      footProbe.drawImage(image, 0, 0, 48, 48);
+      var rgba = footProbe.getImageData(0, 0, 48, 48).data;
+      for (var y = 47; y >= 24; y--) {
+        var solid = 0;
+        for (var x = 14; x < 34; x++) {
+          if (rgba[(y * 48 + x) * 4 + 3] >= 144) solid++;
+        }
+        if (solid >= 2) return (y + 1) / 48;
+      }
+      return 1;
+    }
     var strideSheets = new Map();
     function fableStride(id) {
       if (!fableSteps[id] || id === "cocotte") return null;
@@ -8213,6 +8228,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       } else if (illustration) drawPainted(ctx,illustration,q,spec[0],state,isPlayer);
       else if (isPlayer) drawHero(ctx,id,spec,q,w,back,state,frame);
       else drawEnemy(ctx,id,spec,q,back);
+      if (detailed && (state === "idle" || state === "walk")) c.footLine = measureFootLine(c);
       if (cache.size >= 256) cache.delete(cache.keys().next().value);
       cache.set(key,c);
       return c;
@@ -18485,8 +18501,16 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.max(0, Math.min(1, ga)); ctx.drawImage(GX.soft(gcol, 1), px + 8 - gr0, py + 8 - gr0, gr0 * 2, gr0 * 2); ctx.restore();
     }
     var sx0 = px + 8, sy0 = py + 14.5, sw = 6.8 * sc;
-    if (!lite || entLod === 1) ctx.drawImage(GX.shadow(), sx0 - sw, sy0 - sw * 0.34, sw * 2, sw * 0.68);
     var img = entImage(name, o, t, isPlayer);
+    if (isPlayer && nocturneRun() && img.footLine !== undefined) {
+      // La plante du pied et le noyau sombre partagent la même ordonnée.
+      bob = sy0 - (py + 16) + dw * (1 - img.footLine);
+      sw = dw * 0.26;
+      ctx.drawImage(GX.shadow(), sx0 - sw, sy0 - sw * 0.32, sw * 2, sw * 0.64);
+      ctx.drawImage(GX.shadow(), sx0 - sw * 0.58, sy0 - sw * 0.13, sw * 1.16, sw * 0.26);
+    } else if (!lite || entLod === 1) {
+      ctx.drawImage(GX.shadow(), sx0 - sw, sy0 - sw * 0.34, sw * 2, sw * 0.68);
+    }
     if (t < o.flash && (!farmA || Math.floor(t / 42) % 2 === 0) && !fableSprites) img = silOf(img, isPlayer ? "#ff2d3d" : "#ffffff");
     else if (!isPlayer && o.wind > 0 && Math.floor(t / 90) % 2 === 0 && !fableSprites) img = silOf(img, "#ffffff");
     if (o.ghost) ctx.globalAlpha = 0.72;
@@ -19348,13 +19372,16 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         ink.setTransform(flipX ? -1 : 1, 0, 0, flipY ? -1 : 1, flipX ? 64 : 0, flipY ? 64 : 0);
         ink.drawImage(paintedPassages[theme], sx % 256, sy % 256, 64, 64, 0, 0, 64, 64);
         ink.setTransform(1, 0, 0, 1, 0, 0);
-        ink.globalCompositeOperation = "destination-in";
+        var mask = mkCanvas(64, 64), maskBrush = mask.getContext("2d");
         for (var line = 0; line < 64; line++) {
           var centre = 256 + 92 * Math.sin((row * 64 + line) * Math.PI / 256 + theme) - col * 64;
           var fade = ink.createLinearGradient(centre - 64, 0, centre + 64, 0);
           fade.addColorStop(0, "transparent"); fade.addColorStop(0.25, "#000"); fade.addColorStop(0.75, "#000"); fade.addColorStop(1, "transparent");
-          ink.fillStyle = fade; ink.fillRect(0, line, 64, 1);
+          maskBrush.fillStyle = fade; maskBrush.fillRect(0, line, 64, 1);
         }
+        ink.globalCompositeOperation = "destination-in";
+        ink.drawImage(mask, 0, 0);
+        brush.globalAlpha = 0.72;
         brush.drawImage(strip, 0, 0);
       }
       soilTiles[key] = c;
