@@ -8103,9 +8103,39 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
           d.shirt, d.eye, d.big ? 107 : 88 + Number(key) * 2, d.w === "cleaver2" ? "cleaver" : d.w, d.head];
       });
     }
+    // Distance par cycle (cases), hauteur du rebond (unités du dessin), roulis (radians).
+    var fableSteps = {
+      cocotte: { length: 1.48, bounce: 1.65, roll: 0.045 },
+      cochon: { length: 1.66, bounce: 0.85, roll: 0.065 },
+      meuh: { length: 2.26, bounce: 0.72, roll: 0.038 },
+      canard: { length: 1.44, bounce: 0.96, roll: 0.085 },
+      lapin: { length: 1.89, bounce: 2.95, roll: 0.022 },
+      mouton: { length: 1.79, bounce: 1.48, roll: 0.052 },
+      cheval: { length: 2.34, bounce: 2.15, roll: 0.025 },
+      oie: { length: 1.81, bounce: 1.20, roll: 0.072 },
+      bouc: { length: 1.96, bounce: 2.20, roll: 0.041 },
+      chien: { length: 1.90, bounce: 1.90, roll: 0.046 },
+      dinde: { length: 1.71, bounce: 1.12, roll: 0.079 },
+      ane: { length: 2.07, bounce: 1.45, roll: 0.034 },
+      chat: { length: 1.84, bounce: 0.68, roll: 0.021 },
+      paon: { length: 1.98, bounce: 0.90, roll: 0.054 },
+      taureau: { length: 2.41, bounce: 0.88, roll: 0.047 },
+      coq: { length: 1.64, bounce: 1.85, roll: 0.057 },
+      pintade: { length: 1.36, bounce: 1.50, roll: 0.062 },
+      lama: { length: 2.22, bounce: 1.57, roll: 0.035 },
+      cavia: { length: 1.32, bounce: 1.05, roll: 0.050 }
+    };
+    function placeFableStep(ctx, step, frame, amplitude, lean) {
+      var phase = (frame + 0.5) * TAU / stages.walk;
+      var side = Math.sin(phase), lift = side * side;
+      ctx.translate(side * step.roll * 13 * amplitude, 57 - lift * step.bounce * amplitude);
+      ctx.rotate(lean * 0.42 + side * step.roll * amplitude);
+      var stretch = 1 + (lift - 0.5) * step.bounce * 0.025 * amplitude;
+      ctx.scale(1 / stretch, stretch);
+    }
     var strideSheets = new Map();
     function fableStride(id) {
-      if(!(" cochon meuh canard lapin mouton cheval oie bouc chien dinde ane chat paon taureau coq pintade lama cavia ").includes(" "+id+" ")) return null;
+      if (!fableSteps[id] || id === "cocotte") return null;
       if(!strideSheets.has(id)){ var im=new Image(); strideSheets.set(id,null);
         im.onload=function(){ strideSheets.set(id,im); cache.forEach(function(_,k){ if(k.startsWith("h|"+id+"|walk|")) cache.delete(k); }); };
         im.src="img/foulee-"+id+".webp";
@@ -8163,13 +8193,16 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if(strideSheet) {
         var phase = (frame+.5) * Math.PI/4, swing = Math.sin(phase);
         var col = (back?2:0)+(swing<0?1:0);
-        ctx.save(); ctx.translate(q.shift*.7,57+q.bob*.55); ctx.rotate(q.lean*.55 + Math.cos(phase)*.021*amplitude);
-        ctx.scale(1/q.squash,q.squash);
+        ctx.save();
+        placeFableStep(ctx, fableSteps[id], frame, amplitude, q.lean);
         ctx.drawImage(strideSheet,col*256,0,256,256,-32,-64,64,64);
         ctx.restore();
       } else if (id === "cocotte" && !back && captainSequence[state] && captainFrames.complete && captainFrames.naturalWidth) {
         var cel = captainSequence[state][frame % captainSequence[state].length];
-        if(detailed && state==="walk"){ ctx.translate(q.shift*.7,57+q.bob*.55);ctx.rotate(q.lean*.42);ctx.scale(1/q.squash,q.squash);ctx.translate(0,-57); }
+        if (detailed && state === "walk") {
+          placeFableStep(ctx, fableSteps[id], frame, amplitude, q.lean);
+          ctx.translate(0, -57);
+        }
         var edge = captainFrames.naturalWidth / 4;
         ctx.drawImage(captainFrames, cel % 4 * edge, Math.floor(cel / 4) * edge, edge, edge, -34 + (q.shift || 0) * 0.35, -8, 68, 68);
       } else if (attackRow >= 0 && attackColumn >= 0 && duelPoses.complete && duelPoses.naturalWidth) {
@@ -8192,6 +8225,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       return sprite(id, true, "walk", Math.floor(step * stages.walk) % stages.walk, tool, back, amount);
     }
     function strideLength(id) {
+      if (nocturneRun() && fableSteps[id]) return fableSteps[id].length;
       var group = movementType[id] || "balanced";
       return group === "agile" ? 1.72 : group === "heavy" ? 2.15 : group === "caster" ? 1.88 : 1.94;
     }
