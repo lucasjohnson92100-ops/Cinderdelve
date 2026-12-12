@@ -5902,6 +5902,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       }
     }
     function periodic(t) {
+      if (inHeroWave()) return;
       var A = state && state.farmAct; if (!A) return;
       var id = A.id.replace(/^u_/, ""), ult = /^u_/.test(A.id);
       if ((id === "chat" || id === "chien") && t - tm.slash > (ult ? 130 : 170)) {
@@ -9175,7 +9176,150 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     strikeImpacts.push({ x: e.vx * TILE + 8, y: e.vy * TILE + 8,
       angle: Math.atan2(e.vy - p.vy, e.vx - p.vx), strong: strong, time: now() });
   }
+  // Chaque paire décrit la trace du pouvoir, puis celle de l'ultime.
+  var waveMarks = {
+    cocotte: ["M-9 -4L-5 0L-1 -3L3 1L8 -4Q6 10 0 8Q-8 9 -9 -4Z", "M0 10Q-13 6 -6 -6L-4 0Q2 -6 0 -12Q13 -1 7 6L5 1Q4 7 0 10Z"],
+    cochon: ["M-11 -7L0 0L-11 7L-5 0ZM0 -7L11 0L0 7L5 0Z", "M-12 0L-5 -3L-7 -10L0 -5L6 -11L5 -3L12 1L4 3L6 10L0 6L-8 10L-5 3Z"],
+    meuh: ["M-9 -3Q0 5 9 -3Q0 10 -9 -3ZM-12 2Q0 12 12 2Q0 17 -12 2Z", "M-1 -9Q-12 -6 -8 6Q-4 9 -1 5ZM1 -9Q12 -6 8 6Q4 9 1 5Z"],
+    canard: ["M-9 7L-10 -4L-4 1L0 -11L4 1L10 -5L8 7Z", "M0 -12L2 -4L9 -7L5 -1L12 3L4 4L4 11L0 6L-5 11L-4 4L-12 2L-5 -1L-9 -8L-2 -4Z"],
+    lapin: ["M-7 7Q-12 -12 -6 -10Q-2 -9 -2 5ZM1 5Q2 -11 9 -9Q11 -5 5 7Z", "M-7 -5L-2 -5L-6 -11L0 -8L5 -12L3 -5L8 -5L0 12Z"],
+    mouton: ["M-7 5C-15 0 -8 -7 -5 -5C-5 -12 5 -11 5 -6C14 -7 12 4 7 4C6 11 -3 10 -3 6Z", "M-11 1C-11 -14 13 -13 10 3C8 14 -9 11 -7 0C-6 -6 4 -6 4 0Q0 -4 -3 1C-3 7 7 7 7 0C7 -9 -7 -9 -11 1Z"],
+    cheval: ["M-8 7C-17 -15 17 -15 8 7L4 7C12 -10 -12 -10 -4 7Z", "M-10 9L-6 -8L-4 -1L2 -12L1 0L10 -9L5 7Z"],
+    oie: ["M-10 10Q-9 -9 10 -10L5 -3L9 -4Q5 4 -4 5L4 -4Z", "M0 6L-12 -8L-4 -5L0 0L4 -5L12 -8ZM0 11L-7 3L0 7L7 3Z"],
+    bouc: ["M-2 7Q-14 4 -9 -10Q-8 -3 -1 0ZM2 7Q14 4 9 -10Q8 -3 1 0Z", "M-1 8C-20 1 -7 -16 -2 -5Q0 1 -6 0Q-3 -5 -7 -4Q-10 0 -1 8ZM1 8C20 1 7 -16 2 -5Q0 1 6 0Q3 -5 7 -4Q10 0 1 8Z"],
+    chien: ["M-9 -7L-4 4L-3 -6ZM9 -7L4 4L3 -6ZM-7 8L-4 3L0 8L4 3L7 8Z", "M-11 -10L-6 3L-3 -6L0 -2L3 -6L6 3L11 -10L0 -7ZM-10 9L-6 4L0 7L6 4L10 9L0 12Z"],
+    dinde: ["M0 8Q-16 -2 -9 -6ZM0 7Q-6 -12 0 -10Q6 -12 0 7ZM0 8Q16 -2 9 -6Z", "M0 10Q-11 9 -11 -4L-4 2L-6 -10L0 -3L6 -10L4 2L11 -4Q10 9 0 10Z"],
+    ane: ["M-10 -8L-2 -5L-4 4L-12 1ZM3 -3L11 -6L12 3L5 6Z", "M-12 -6L-2 -2L0 -11L3 -3L12 -7L5 1L9 6L2 3L-3 12L-2 3L-11 6L-6 0Z"],
+    chat: ["M-12 7L-2 -10L-6 2ZM-6 10L5 -10L1 2ZM1 10L12 -7L8 3Z", "M-12 -10L0 -3L11 -11L3 0L12 9L0 3L-11 11L-3 0Z"],
+    paon: ["M-11 0Q0 -13 11 0Q0 13 -11 0ZM-3 0A3 3 0 1 0 3 0A3 3 0 1 0 -3 0", "M0 11Q-16 -2 0 -12Q16 -2 0 11ZM0 5Q8 -2 0 -6Q-8 -2 0 5Z"],
+    lama: ["M0 -11Q14 7 0 9Q-14 7 0 -11Z", "M-4 -4Q-6 -16 1 -6Q11 -14 6 -3Q18 0 6 3Q9 14 1 6Q-8 16 -5 4Q-17 1 -4 -4Z"],
+    cavia: ["M1 -11L-8 2L-1 1L-4 12L9 -4L2 -3L6 -11Z", "M-4 -10L4 -10L3 -3L10 8L-10 8L-3 -3ZM-4 4L4 4L0 -2Z"],
+    pintade: ["M-10 0L-5 -2L-2 -9L1 4L4 -6L6 -1L11 0L5 2L3 1L0 10L-3 -1Z", "M-11 -7L-6 6L-7 -4ZM-2 -11L3 -11L1 3L-1 3ZM-2 6H2V10H-2ZM11 -7L6 6L7 -4Z"],
+    coq: ["M-11 6L-2 -8L-3 1L10 -5L0 7Z", "M-12 5L-7 0L-10 -6L-3 -4L0 -12L3 -4L10 -6L7 0L12 5ZM-6 8H6L0 10Z"],
+    taureau: ["M-12 6L-4 -8L-5 1L0 -3L5 1L4 -8L12 6L0 2Z", "M-12 -11Q-11 1 -4 -5L0 -2L4 -5Q11 1 12 -11Q14 0 6 3L2 11H-2L-6 3Q-14 0 -12 -11Z"]
+  };
+  var waveHits = [], waveReactions = new WeakMap(), wavePaths = {};
+  function inHeroWave() {
+    return state && state.survival && !state.survBossUp && waveMarks[state.variant];
+  }
+  function markWaveHit(e, ultimate) {
+    if (!inHeroWave() || e.boss || e.survivalBoss || e.miniBoss) return;
+    var id = state.variant, time = now(), previous = waveReactions.get(e);
+    if (previous && time - previous.time < 65 && (previous.ultimate || !ultimate)) return;
+    var hit = { target: e, owner: p, id: id, ultimate: ultimate, time: time,
+      x: e.vx, y: e.vy, direction: e.vx < p.vx ? -1 : 1,
+      strength: ultimate ? 1.35 : pEvo() ? 1.12 : 0.9 };
+    waveReactions.set(e, hit);
+    if (waveHits.length >= (perf.low ? 20 : 48)) waveHits.shift();
+    waveHits.push(hit);
+  }
+  function drawWaveProjectile(pr, x, y, dx, dy, iso) {
+    if (!pr.heroPower || !inHeroWave()) return false;
+    var feather = state.variant === "oie";
+    var size = (iso ? 1.55 : 1) * (pr.heroPower === "ultimate" ? 1.15 : 0.95);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.scale(size, size);
+    ctx.fillStyle = feather ? "rgba(151,213,255,.55)" : "rgba(163,242,70,.55)";
+    ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(0, -2); ctx.lineTo(0, 2); ctx.fill();
+    ctx.fillStyle = feather ? "#fffaf0" : "#bcfa47";
+    ctx.strokeStyle = feather ? "#3864a0" : "#42631e";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    if (feather) {
+      ctx.moveTo(-7, 0); ctx.quadraticCurveTo(-3, -5, 7, -1);
+      ctx.lineTo(2, 1); ctx.lineTo(4, 1.5); ctx.quadraticCurveTo(-2, 4, -7, 0);
+    } else {
+      ctx.moveTo(-7, 0); ctx.bezierCurveTo(9, -11, 9, 10, -7, 0);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = feather ? "#79a9cd" : "#f6ffc5";
+    ctx.beginPath(); ctx.moveTo(feather ? -9 : 0, feather ? 1 : -2); ctx.lineTo(3, -1); ctx.stroke();
+    ctx.restore();
+    return true;
+  }
+  function drawWaveTrails(c, id, k, ultimate, palette) {
+    var count = ultimate ? 6 : 3;
+    c.strokeStyle = "rgb(" + palette[0] + ")";
+    c.lineWidth = 1.9 * (1 - k);
+    c.lineCap = "round";
+    c.beginPath();
+    for (var n = 0; n < count; n++) {
+      var angle = n * Math.PI * 2 / count;
+      var x = Math.cos(angle), y = Math.sin(angle), r = 6 + 13 * k;
+      if (id === "chat" || id === "oie" || id === "chien") {
+        var offset = (n - (count - 1) / 2) * 4;
+        var sign = n >= 3 ? -1 : 1;
+        c.moveTo(offset - 10 + k * 14, sign * (13 - k * 14));
+        c.quadraticCurveTo(offset, 0, offset + 11, -sign * 14);
+      } else if (id === "ane" || id === "cavia" || id === "canard") {
+        c.moveTo(x * 4, y * 4); c.lineTo(x * r - y * 3, y * r + x * 3);
+        c.lineTo(x * r + y, y * r - x); c.lineTo(x * (r + 6), y * (r + 6));
+      } else if (id === "meuh" || id === "pintade" || id === "mouton" || id === "paon") {
+        var start = angle + k * (id === "mouton" ? 4 : 1);
+        c.moveTo(Math.cos(start) * r, Math.sin(start) * r);
+        c.arc(0, 0, r, start, start + 4.7 / count);
+      } else if (id === "lama" || id === "cocotte" || id === "lapin") {
+        var height = 12 * k * (k - 1) * 4;
+        c.moveTo(x * r + 1.5, y * r * 0.65 + height);
+        c.arc(x * r, y * r * 0.65 + height, 1.5, 0, Math.PI * 2);
+      } else if (id === "coq" || id === "dinde") {
+        c.moveTo(x * r, 6); c.quadraticCurveTo(y * 10, -r, x * 6, -r - 3);
+      } else {
+        c.moveTo(x * r, y * r * 0.6); c.lineTo(x * (r + 9), y * (r + 9) * 0.6);
+      }
+    }
+    c.stroke();
+  }
+  function drawWaveHits(c, t, iso) {
+    if (!inHeroWave()) { waveHits.length = 0; return; }
+    for (var i = waveHits.length - 1; i >= 0; i--) {
+      var hit = waveHits[i], e = hit.target, id = hit.id;
+      var k = (t - hit.time) / (hit.ultimate ? 535 : 355);
+      if (k >= 1 || hit.owner !== p) { waveHits.splice(i, 1); continue; }
+      if (k < 0) continue;
+      var live = e.hp > 0 && !e.dead;
+      var x = (live ? e.vx : hit.x) * TILE + 8, y = (live ? e.vy : hit.y) * TILE + 8;
+      var P = AFX.PAL[id], index = hit.ultimate ? 1 : 0;
+      if (!wavePaths[id]) wavePaths[id] = waveMarks[id].map(function (d) { return new Path2D(d); });
+      c.save();
+      c.translate(iso ? isoX(x,y) - camX : x, iso ? isoY(x,y) - camY - 12 : y - 4);
+      var size = hit.strength * (iso ? 1.25 : 0.77);
+      c.scale(size, size);
+      c.globalAlpha *= Math.min(1, (1 - k) * 2.2);
+      c.lineJoin = "round";
+      if (!perf.low) drawWaveTrails(c, id, k, hit.ultimate, P);
+      var count = hit.ultimate ? 8 : 4;
+      c.strokeStyle = "rgb(" + P[1] + ")";
+      c.lineWidth = 1.45 * (1 - k);
+      c.beginPath();
+      for (var j = 0; j < count; j++) {
+        var angle = j * Math.PI * 2 / count + hit.direction * 0.35;
+        var reach = 6 + 13 * (1 - Math.pow(1 - k, 3));
+        var ax = Math.cos(angle), ay = Math.sin(angle);
+        c.moveTo(ax * (reach - 6 * (1 - k)), ay * (reach - 6 * (1 - k)));
+        c.lineTo(ax * reach, ay * reach);
+      }
+      c.stroke();
+      var scale = 0.6 + 0.55 * Math.sin(Math.min(1, k * 3) * Math.PI * 0.72);
+      if (id === "chat" || id === "oie") c.translate((k - 0.4) * 14, 5 - k * 13);
+      else if (id === "chien") c.scale(1, 1.6 - Math.min(1, k * 4) * 0.85);
+      else if (id === "cavia") c.translate(Math.sin(k * 40) * (1 - k) * 3, 0);
+      else if (id === "mouton") c.rotate(k * 4);
+      else if (id === "paon" || id === "pintade") c.translate(0, -8 - k * 6);
+      else if (id === "canard" || id === "ane") c.translate(0, 7 - Math.min(1, k * 5) * 6);
+      else c.translate(0, -k * 7);
+      c.scale(scale, scale);
+      var path = wavePaths[id][index];
+      c.strokeStyle = "#231627"; c.lineWidth = 2.6; c.stroke(path);
+      c.fillStyle = "rgb(" + P[0] + ")"; c.fill(path, "evenodd");
+      c.strokeStyle = "rgb(" + P[1] + ")"; c.lineWidth = 0.85; c.stroke(path);
+      c.restore();
+    }
+  }
   function drawStrikeImpacts(c, t, iso) {
+    drawWaveHits(c, t, iso);
     for (var i = strikeImpacts.length - 1; i >= 0; i--) {
       var f = strikeImpacts[i], k = (t - f.time) / (f.strong ? 320 : 230);
       if (k >= 1) { strikeImpacts.splice(i, 1); continue; }
@@ -10699,10 +10843,10 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     aimTarget = null;
     return e;
   }
-  function launchProj(tg, ang, dmg, kind, splash, lvl, noPierce) {
+  function launchProj(tg, ang, dmg, kind, splash, lvl, noPierce, heroPower) {
     var a = ang;
     if (tg) a = Math.atan2(tg.vy - p.vy, tg.vx - p.vx);
-    projs.push({ own: "player", target: tg || null, x: p.vx + 0.5, y: p.vy + 0.5, vx: Math.cos(a) * 11, vy: Math.sin(a) * 11, spd: 11, kind: kind, life: 2.5, look: projLook, dmg: dmg, splash: splash || 0, lvl: lvl || 1, pierce: state.survival && !splash && !noPierce ? 2 : 0 });
+    projs.push({ own: "player", heroPower: heroPower, target: tg || null, x: p.vx + 0.5, y: p.vy + 0.5, vx: Math.cos(a) * 11, vy: Math.sin(a) * 11, spd: 11, kind: kind, life: 2.5, look: projLook, dmg: dmg, splash: splash || 0, lvl: lvl || 1, pierce: state.survival && !splash && !noPierce ? 2 : 0 });
   }
   function applyIce(e, L, weak) {
     if (e.hp <= 0) return;
@@ -10720,11 +10864,15 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   function projHit(pr, e) {
     if (pr.src) dmgSrc = pr.src;
     var col = pr.kind === "ice" ? "#6fd6ff" : pr.kind === "energy" ? "#a56bff" : "#ff9a3c";
+    var heroShot = pr.heroPower && inHeroWave();
+    if (heroShot) col = state.variant === "oie" ? "#bee1ff" : "#beff6e";
     burst(e.vx, e.vy, col, 10, 70);
     if (state.survival && pr.own === "player" && pr.look && PLOOKC[pr.look]) AFX.add("pop", e.vx, e.vy, 260, { col: PLOOKC[pr.look] });
-    else if (state.survival && pr.own === "player" && pr.kind === "energy") { burst(e.vx, e.vy, "#d8c0ff", 16, 110); AFX.add("shock", e.vx, e.vy, 330, { R: 1.1, pal: AFX.PAL.cavia }); }
+    else if (!heroShot && state.survival && pr.own === "player" && pr.kind === "energy") { burst(e.vx, e.vy, "#d8c0ff", 16, 110); AFX.add("shock", e.vx, e.vy, 330, { R: 1.1, pal: AFX.PAL.cavia }); }
     if (pr.kind === "ice" || pr.kind === "fire") { paintSpell(pr.kind, e.vx, e.vy, pr.splash ? 2*pr.splash : 2, 520); SPV.add(pr.kind === "ice" ? "frost" : "boom", e.vx, e.vy, pr.splash ? pr.splash * 0.9 : 0.95, 650); burst(e.vx, e.vy, pr.kind === "ice" ? "#e8fbff" : "#ffd23c", 8, 110); hitStop(28); }
+    var beforeHit = e.hp;
     var dead = dmgEnemy(e, pr.dmg, pr.kind === "ice" ? "L'éclat de glace frappe" : pr.kind === "energy" ? "L'énergie frappe" : "La boule de feu brûle");
+    if (pr.heroPower && e.hp < beforeHit) markWaveHit(e, pr.heroPower === "ultimate");
     if (pr.kind === "ice" && !dead) applyIce(e, pr.lvl, false);
     if (pr.kind === "fire" && !dead && pr.lvl >= 4) e.burnT = 3;
     if (pr.imb && !dead) survImbueHit(e);
@@ -14216,10 +14364,12 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var squared = r * r;
     return enemies.filter(function (e) { return e.hp > 0 && enemyDistanceSquared(e, cx, cy) < squared; });
   }
-  function fmHit(e, d, verb, kb, stun) {
+  function fmHit(e, d, verb, kb, stun, ultimate) {
     if (e.hp <= 0 || enemies.indexOf(e) < 0) return;
     var dx = e.vx - p.vx, dy = e.vy - p.vy, dist = Math.hypot(dx, dy) || 1;
+    var beforeHit = e.hp;
     var dead = dmgEnemy(e, e.survivalBoss ? Math.round(d * 0.5) : d, verb);
+    if (e.hp < beforeHit) markWaveHit(e, !!ultimate);
     if (!dead) {
       if (kb && !e.survivalBoss) { moveBody(e, dx / dist * kb, dy / dist * kb, e.r, e.ghost); tileOfBody(e); }
       if (stun) e.stunT = Math.max(e.stunT || 0, e.survivalBoss ? stun * 0.4 : stun);
@@ -14236,10 +14386,10 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     lastDir = [dx, dy]; sfx("dodge");
   }
   function fmInvuln(sec) { p.invuln = Math.max(p.invuln || 0, gtime + sec * 1000); }
-  function fmLine(d, len, wid, dmgM, verb, kb, stun) {
+  function fmLine(d, len, wid, dmgM, verb, kb, stun, ultimate) {
     fmNear(len + 1.5).forEach(function (e) {
       var rx = e.vx - p.vx, ry = e.vy - p.vy, al = rx * d[0] + ry * d[1], pe = Math.abs(rx * d[1] - ry * d[0]);
-      if (al > -0.5 && al < len && pe < wid) fmHit(e, fmDmg(dmgM), verb, kb, stun);
+      if (al > -0.5 && al < len && pe < wid) fmHit(e, fmDmg(dmgM), verb, kb, stun, ultimate);
     });
   }
   var FARM_POWERS = {
@@ -14314,7 +14464,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       evoName: "Tempête de plumes", evoDesc: "18 plumes, beaucoup plus de dégâts",
       run: function () {
         var ve = visibleEnemies(), E = pEvo(), n = E ? 18 : 6 + 2 * pL();
-        for (var i = 0; i < n; i++) launchProj(ve.length ? ve[rnd(ve.length)] : null, i * Math.PI * 2 / n, fmDmg(E ? 1.0 : 0.75), "energy", 0, 1, true);
+        for (var i = 0; i < n; i++) launchProj(ve.length ? ve[rnd(ve.length)] : null, i * Math.PI * 2 / n, fmDmg(E ? 1.0 : 0.75), "energy", 0, 1, true, "special");
         fmRing(p.vx, p.vy, "#ffffff", 70); sfx("energy");
       } },
     bouc: { name: "Coup de boule", cd: 10, desc: "Charge de cornes en cône devant lui : dégâts énormes",
@@ -14439,7 +14589,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   /* ---- ULTIMES propres à chaque animal ---- */
   function ulD(m) { m *= (ULT_NERF[state.variant] || 1) * 0.65; return Math.max(3, Math.round((state.atk * 5 + 6 + 3 * (state.survCycle || 0)) * m)); }
   function ulAll(r, m, verb, kb, stun, slow) {
-    fmNear(r).forEach(function (e) { fmHit(e, ulD(m), verb, kb, stun); if (slow && e.hp > 0) { e.slowT = slow; e.slowF = 0.3; } });
+    fmNear(r).forEach(function (e) { fmHit(e, ulD(m), verb, kb, stun, true); if (slow && e.hp > 0) { e.slowT = slow; e.slowF = 0.3; } });
   }
   function ulRain(n, m, src, spread) {
     var ve = visibleEnemies().filter(function (q) { return Math.hypot(q.vx - p.vx, q.vy - p.vy) <= 8; }), eggs = state.farmEggs = state.farmEggs || [];
@@ -14452,14 +14602,14 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   function ulShots(n, m, col) {
     var ve = visibleEnemies();
-    for (var i = 0; i < n; i++) launchProj(ve.length ? ve[rnd(ve.length)] : null, i * 6.283 / n, ulD(m), "energy", 0, 1, true);
+    for (var i = 0; i < n; i++) launchProj(ve.length ? ve[rnd(ve.length)] : null, i * 6.283 / n, ulD(m), "energy", 0, 1, true, "ultimate");
     fmRing(p.vx, p.vy, col || "#ffffff", 110);
   }
   /* un loup spectral bondit sur la cible ; la morsure tombe quand il arrive */
-  function wolfBite(e, d, verb, dl, sc) {
+  function wolfBite(e, d, verb, dl, sc, ultimate) {
     var a = Math.random() * 6.283, r = 2.8 + Math.random() * 1.8, sx = e.vx + Math.cos(a) * r, sy = e.vy + Math.sin(a) * r * 0.8, ms = 460;
     AFX.add("wolf", e.vx, e.vy, ms, { sx: sx, sy: sy, s: sc || 1.35, delay: (dl || 0) * 1000 });
-    legDefer((dl || 0) + ms * 0.55 / 1000, function () { if (e.hp > 0 && enemies.indexOf(e) >= 0) { var o0 = dmgSrc; fmHit(e, d, verb, 0.3, 0.2); dmgSrc = o0; } });
+    legDefer((dl || 0) + ms * 0.55 / 1000, function () { if (e.hp > 0 && enemies.indexOf(e) >= 0) { var o0 = dmgSrc; fmHit(e, d, verb, 0.3, 0.2, ultimate); dmgSrc = o0; } });
   }
   function ulFx(c1, c2, flash) { fmRing(p.vx, p.vy, c1, 150); fmRing(p.vx, p.vy, c2, 100); screenFlash(flash || "255,220,160", 450); shake(6, 420); }
   function ulBuffAtk(f, sec) {
@@ -14482,18 +14632,18 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     bouc: { name: "Choc des cornes", desc: "Charge circulaire qui projette tout loin", run: function () { ulAll(8, 1.7, "Le choc des cornes", 3.2, 1.6); ulFx("#ffb02e", "#ffffff"); hitStop(90); sfx("boom"); } },
     chien: { name: "Meute de loups", desc: "8 s de meute déchaînée", 
       run: function () { state.farmAct = { id: "u_chien", t: 8, acc: 0 }; ulFx("#9fd8ff", "#ffffff", "170,210,255"); },
-      tick: function (A) { if (A.acc < 0.25) return; A.acc = 0; var ve = visibleEnemies(); for (var i = 0; i < 3 && ve.length; i++) { var e = ve[rnd(ve.length)]; if (e && e.hp > 0) wolfBite(e, ulD(0.3), "Les loups mordent", i * 0.07, 1.55); } } },
+      tick: function (A) { if (A.acc < 0.25) return; A.acc = 0; var ve = visibleEnemies(); for (var i = 0; i < 3 && ve.length; i++) { var e = ve[rnd(ve.length)]; if (e && e.hp > 0) wolfBite(e, ulD(0.3), "Les loups mordent", i * 0.07, 1.55, true); } } },
     dinde: { name: "Panache de feu", desc: "+150 % de dégâts pendant 10 s et grosse explosion", run: function () { ulBuffAtk(1.5, 10); ulAll(5.5, 0.9, "Le panache brûle", 1.4, 0.8); ulFx("#ff6a3c", "#ffd23c", "255,150,70"); sfx("rage"); } },
     ane: { name: "Séisme", desc: "Trois ruades qui secouent tout l'écran",
       run: function () { state.farmAct = { id: "u_ane", t: 1.3, acc: 0.4 }; ulFx("#d8d0c0", "#ffffff", "230,220,200"); },
       tick: function (A) { if (A.acc >= 0.4) { A.acc = 0; ulAll(6, 0.8, "Le séisme frappe", 1.8, 0.6); fmRing(p.vx, p.vy, "#d8d0c0", 120); burst(p.vx, p.vy, "#d8d0c0", 24, 120); shake(7, 300); sfx("boom"); } } },
     chat: { name: "Ombre mortelle", desc: "2 s invulnérable : lacère tous les monstres à l'écran",
       run: function () { state.farmAct = { id: "u_chat", t: 3, acc: 0.3 }; fmInvuln(2); ulFx("#7aff9a", "#ffffff", "150,255,180"); addFloat(p.vx, p.vy - 0.6, "Miaou...", "#7aff9a"); },
-      tick: function (A) { if (A.acc >= 0.3) { A.acc = 0; fmNear(9).forEach(function (e) { burst(e.vx, e.vy, "#ffffff", 6, 80); fmHit(e, ulD(0.5), "L'ombre lacère", 0.2, 0.2); }); } } },
+      tick: function (A) { if (A.acc >= 0.3) { A.acc = 0; fmNear(9).forEach(function (e) { burst(e.vx, e.vy, "#ffffff", 6, 80); fmHit(e, ulD(0.5), "L'ombre lacère", 0.2, 0.2, true); }); } } },
     paon: { name: "Cent yeux", desc: "Fige tous les monstres 5 s et te soigne de 30 %", run: function () { ulAll(10.5, 0.7, "Les cent yeux", 0, 5); var h = healHp(Math.round(state.maxHp * 0.3)); if (h > 0) addFloat(p.vx, p.vy - 0.6, "+" + h, "#7fe08a"); ulFx("#7a58ff", "#1fd8c8", "150,120,255"); } },
     taureau: { name: "Stampede", desc: "8 charges furieuses d'affilée",
       run: function () { state.farmAct = { id: "u_taureau", t: 8 * 0.38 + 0.05, acc: 0.38 }; fmInvuln(3.3); ulFx("#ff5a4f", "#ffd23c", "255,120,100"); addFloat(p.vx, p.vy - 0.6, "¡Olé!", "#ff5a4f"); },
-      tick: function (A) { if (A.acc < 0.38) return; A.acc = 0; var d = fmAimDir(); fmDash(d[0], d[1], 0.28); fmLine(d, 6, 2.0, 0.9, "Le taureau charge", 1.6, 0.7); burst(p.vx, p.vy, "#ff7a5a", 12, 100); shake(3, 180); } },
+      tick: function (A) { if (A.acc < 0.38) return; A.acc = 0; var d = fmAimDir(); fmDash(d[0], d[1], 0.28); fmLine(d, 6, 2.0, 0.9, "Le taureau charge", 1.6, 0.7, true); burst(p.vx, p.vy, "#ff7a5a", 12, 100); shake(3, 180); } },
     lama: { name: "Déluge de crachats", desc: "24 crachats qui ralentissent tout le monde", run: function () { ulShots(24, 0.6, "#c8ff7a"); ulAll(9, 0.2, "Les crachats éclaboussent", 0, 0, 4); ulFx("#c8ff7a", "#ffffff", "200,255,150"); } },
     cavia: { name: "Expérience ratée", desc: "Explosion de laboratoire et soin de 25 %", run: function () { ulAll(9, 1.1, "L'expérience explose", 1.6, 2); var h = healHp(Math.round(state.maxHp * 0.25)); if (h > 0) addFloat(p.vx, p.vy - 0.6, "+" + h, "#7fe08a"); ulFx("#6aff8a", "#ffffff", "150,255,170"); sfx("boom"); } },
     pintade: { name: "Alarme générale", desc: "Étourdit les monstres autour 2,5 s et 4 s de vitesse", run: function () { ulAll(8.5, 0.6, "L'alarme", 0.4, 2.5); state.farmSpdT = 4; ulFx("#ffffff", "#9fd8ff", "200,230,255"); sfx("rage"); } },
@@ -14555,7 +14705,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         if (eg[i].t <= 0) {
           var q = eg.splice(i, 1)[0];
           dmgSrc = q.src || "Ponte explosive";
-          fmNear((q.evo ? 2.6 : 1.9) * pS(), q.x, q.y).forEach(function (e) { fmHit(e, q.ud || fmDmg(q.evo ? 0.75 : 0.8), "L'œuf explose", 0.7, 0.4); });
+          fmNear((q.evo ? 2.6 : 1.9) * pS(), q.x, q.y).forEach(function (e) { fmHit(e, q.ud || fmDmg(q.evo ? 0.75 : 0.8), "L'œuf explose", 0.7, 0.4, !!q.ud); });
           fmRing(q.x, q.y, "#ffb02e", q.evo ? 90 : 70); burst(q.x, q.y, "#fff3c0", 16, 90); AFX.egg(q.x, q.y, q.evo); shake(2, 160); sfx("boom");
         }
       }
@@ -18513,6 +18663,26 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     if (t < o.flash && (!farmA || Math.floor(t / 42) % 2 === 0) && !fableSprites) img = silOf(img, isPlayer ? "#ff2d3d" : "#ffffff");
     else if (!isPlayer && o.wind > 0 && Math.floor(t / 90) % 2 === 0 && !fableSprites) img = silOf(img, "#ffffff");
+    // Réaction visuelle autour des pieds, sans modifier la position de collision.
+    var reaction = !isPlayer && waveReactions.get(o);
+    if (reaction && reaction.owner === p && inHeroWave()) {
+      var age = (t - reaction.time) / (reaction.ultimate ? 240 : 170);
+      if (age >= 1) waveReactions.delete(o);
+      else if (age >= 0) {
+        var force = Math.sin(age * Math.PI) * reaction.strength;
+        var source = reaction.id;
+        if (source === "canard" || source === "paon") {
+          px += Math.sin(age * 19) * force * 0.75;
+        } else if (source === "cavia" || source === "pintade" || source === "chat") {
+          px += Math.sin(age * 25) * force * 2;
+        } else if (source === "cheval" || source === "ane" || source === "meuh") {
+          bob += Math.sin(age * 6.28) * force * 3;
+        } else {
+          px += reaction.direction * force * 2.2;
+          bob -= force * (source === "bouc" || source === "taureau" || source === "lapin" ? 4 : 1.6);
+        }
+      }
+    }
     if (o.ghost) ctx.globalAlpha = 0.72;
     if (isPlayer && o.roll && t - o.roll.t0 < 280) {
       var rk = (t - o.roll.t0) / 280, sgn = (o.roll.dx + o.roll.dy) >= 0 ? 1 : -1;
@@ -19662,6 +19832,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var pr = projs[i], wxp = pr.x * TILE, wyp = pr.y * TILE, psx = isoX(wxp, wyp) - camX, psy = isoY(wxp, wyp) - camY - 12;
       var pvm = Math.hypot(pr.vx, pr.vy) || 1, adx = pr.vx / pvm, ady = pr.vy / pvm, sdx2 = KX * (adx - ady), sdy2 = KY * (adx + ady), sm2 = Math.hypot(sdx2, sdy2) || 1;
       sdx2 /= sm2; sdy2 /= sm2;
+      if (drawWaveProjectile(pr, psx, psy, sdx2, sdy2, true)) continue;
       if (pr.kind === "arrow") { ctx.fillStyle = "#e8e4d0"; for (var q = -6; q <= 4; q += 1.5) ctx.fillRect(Math.round(psx + sdx2 * q), Math.round(psy + sdy2 * q), 2, 2); ctx.fillStyle = "#ffffff"; ctx.fillRect(Math.round(psx + sdx2 * 6), Math.round(psy + sdy2 * 6), 2, 2); }
       else if (pr.kind === "bolt" || pr.kind === "energy") { ctx.fillStyle = "#a56bff"; ctx.fillRect(Math.round(psx) - 5, Math.round(psy) - 5, 10, 10); ctx.fillStyle = "#ffffff"; ctx.fillRect(Math.round(psx) - 2, Math.round(psy) - 2, 4, 4); parts.push({ x: wxp, y: wyp, vx: (Math.random() - 0.5) * 20, vy: (Math.random() - 0.5) * 20, t0: t, life: 220, c: Math.random() < 0.5 ? "#a56bff" : "#6fd6ff" }); }
       else {
@@ -20392,6 +20563,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var pr = projs[i];
       var fx = (pr.x - 0.5) * TILE, fy = (pr.y - 0.5) * TILE;
       var pvm = Math.hypot(pr.vx, pr.vy) || 1, adx = pr.vx / pvm, ady = pr.vy / pvm;
+      if (drawWaveProjectile(pr, fx + 8, fy + 8, adx, ady, false)) continue;
       if (pr.look && PLOOK[pr.look]) { PLOOK[pr.look](pr, fx + 8, fy + 8, adx, ady, t); continue; }
       if (pr.kind === "arrow") {
         var acx = fx + 8, acy = fy + 8;
