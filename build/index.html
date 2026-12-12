@@ -9198,7 +9198,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     coq: ["M-11 6L-2 -8L-3 1L10 -5L0 7Z", "M-12 5L-7 0L-10 -6L-3 -4L0 -12L3 -4L10 -6L7 0L12 5ZM-6 8H6L0 10Z"],
     taureau: ["M-12 6L-4 -8L-5 1L0 -3L5 1L4 -8L12 6L0 2Z", "M-12 -11Q-11 1 -4 -5L0 -2L4 -5Q11 1 12 -11Q14 0 6 3L2 11H-2L-6 3Q-14 0 -12 -11Z"]
   };
-  var waveHits = [], waveReactions = new WeakMap(), wavePaths = {};
+  var waveHits = [], waveReactions = new WeakMap();
   function inHeroWave() {
     return state && state.survival && !state.survBossUp && waveMarks[state.variant];
   }
@@ -9239,41 +9239,130 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
     ctx.restore();
     return true;
   }
-  function drawWaveTrails(c, id, k, ultimate, palette) {
-    var count = ultimate ? 6 : 3;
-    c.strokeStyle = "rgb(" + palette[0] + ")";
-    c.lineWidth = 1.9 * (1 - k);
-    c.lineCap = "round";
-    c.beginPath();
+  // Un seul dessin haute résolution par motif. Les dégradés restent hors de la boucle de rendu.
+  var waveArt = {}, waveCast = null;
+  function paintedWave(id, ultimate) {
+    var key = id + (ultimate ? "_ult" : "_pw");
+    if (waveArt[key]) return waveArt[key];
+    var colors = AFX.PAL[id], path = new Path2D(waveMarks[id][ultimate ? 1 : 0]);
+    var image = mkCanvas(128, 128), b = image.getContext("2d");
+    b.translate(64, 64); b.scale(4, 4); b.lineJoin = "round";
+    var shade = b.createLinearGradient(-3, -9, 3, 10);
+    shade.addColorStop(0, "#fffef3");
+    shade.addColorStop(0.32, "rgb(" + colors[1] + ")");
+    shade.addColorStop(0.57, "rgb(" + colors[0] + ")");
+    shade.addColorStop(1, "rgb(" + colors[2] + ")");
+    b.save(); b.translate(0, 0.75);
+    b.lineWidth = 2.7; b.strokeStyle = "#1c132d"; b.stroke(path); b.restore();
+    b.fillStyle = shade; b.fill(path, "evenodd");
+    b.strokeStyle = ultimate ? "#fff2af" : "rgb(" + colors[1] + ")";
+    b.lineWidth = 0.78; b.stroke(path);
+    b.save(); b.clip(path, "evenodd");
+    b.fillStyle = "rgba(255,255,255,.34)";
+    b.beginPath(); b.moveTo(-14, 5); b.lineTo(14, -10); b.lineTo(14, -7); b.lineTo(-14, 7); b.fill();
+    b.restore();
+    return waveArt[key] = image;
+  }
+  // Trajectoires locales. Les fragments restent lisibles même quand la cible recule.
+  function waveFragments(c, id, k, ultimate, casting, direction) {
+    var colors = AFX.PAL[id], count = ultimate ? 8 : 5;
+    if (perf.low) count = 3;
+    var spin = direction * k, out = 1 - Math.pow(1 - k, 3);
+    var radius = casting ? 12 + out * 21 : 7 + out * 16;
+    var ink = "rgb(" + colors[0] + ")", light = "rgb(" + colors[1] + ")";
+    c.save(); c.lineCap = "round"; c.lineJoin = "round";
     for (var n = 0; n < count; n++) {
-      var angle = n * Math.PI * 2 / count;
-      var x = Math.cos(angle), y = Math.sin(angle), r = 6 + 13 * k;
-      if (id === "chat" || id === "oie" || id === "chien") {
-        var offset = (n - (count - 1) / 2) * 4;
-        var sign = n >= 3 ? -1 : 1;
-        c.moveTo(offset - 10 + k * 14, sign * (13 - k * 14));
-        c.quadraticCurveTo(offset, 0, offset + 11, -sign * 14);
-      } else if (id === "ane" || id === "cavia" || id === "canard") {
-        c.moveTo(x * 4, y * 4); c.lineTo(x * r - y * 3, y * r + x * 3);
-        c.lineTo(x * r + y, y * r - x); c.lineTo(x * (r + 6), y * (r + 6));
-      } else if (id === "meuh" || id === "pintade" || id === "mouton" || id === "paon") {
-        var start = angle + k * (id === "mouton" ? 4 : 1);
-        c.moveTo(Math.cos(start) * r, Math.sin(start) * r);
-        c.arc(0, 0, r, start, start + 4.7 / count);
-      } else if (id === "lama" || id === "cocotte" || id === "lapin") {
-        var height = 12 * k * (k - 1) * 4;
-        c.moveTo(x * r + 1.5, y * r * 0.65 + height);
-        c.arc(x * r, y * r * 0.65 + height, 1.5, 0, Math.PI * 2);
-      } else if (id === "coq" || id === "dinde") {
-        c.moveTo(x * r, 6); c.quadraticCurveTo(y * 10, -r, x * 6, -r - 3);
-      } else {
-        c.moveTo(x * r, y * r * 0.6); c.lineTo(x * (r + 9), y * (r + 9) * 0.6);
+      var angle = n * Math.PI * 2 / count + direction * 0.25;
+      var r = radius * (n % 2 ? 0.82 : 1);
+      var x = Math.cos(angle) * r, y = Math.sin(angle) * r;
+      var spread = n / (count - 1) - 0.5;
+      var size = (ultimate ? 1.18 : 1) * (1 - 0.65 * k);
+      c.save();
+      c.beginPath();
+      switch (id) {
+        case "cocotte": // Coquilles sur une parabole
+          c.translate(x, y * 0.48 - k * (1 - k) * 46 + k * k * 8);
+          c.rotate(angle + spin * 6); c.arc(0, 0, 3 * size, 0, 2.2); c.lineTo(0, 0); break;
+        case "lapin":
+          c.translate(spread * 2 * r, -Math.sin(k * Math.PI) * (n % 2 ? 21 : 13) + 6);
+          c.rotate(spread * 2 + spin * 4); c.moveTo(-2, -2); c.lineTo(0, 6 * size); c.lineTo(2, -2);
+          c.lineTo(0, -1); c.lineTo(-1, -5); break;
+        case "canard": // Cristaux qui poussent depuis le sol
+          c.translate(spread * r * 1.7, 7 - Math.cos(spread * 5) * 2);
+          c.rotate(spread * 1.6); c.moveTo(-2 * size, 0); c.lineTo(0, -out * (n % 2 ? 10 : 16));
+          c.lineTo(2 * size, -2); break;
+        case "mouton":
+          c.translate(Math.cos(angle + spin * 4) * r, Math.sin(angle + spin * 4) * r * 0.68);
+          c.arc(0, 0, 3.4 * size, 0, 6.29); c.arc(2, -2, 2 * size, 0, 6.29); break;
+        case "paon":
+          c.rotate(spread * 2.8); c.translate(0, -r);
+          c.ellipse(0, 0, 3 * size, 5 * size, 0, 0, 6.29);
+          c.moveTo(1.3 * size, 0); c.arc(0, 0, 1.3 * size, 0, 6.29); break;
+        case "oie":
+          c.translate(x + spin * 9, y * 0.7 - 5 + k * k * 8); c.rotate(angle + spin * 3);
+          c.moveTo(-6, 0); c.quadraticCurveTo(0, -4 * size, 6, 0); c.quadraticCurveTo(2, 3 * size, -6, 0); break;
+        case "lama":
+          c.translate(x, y * 0.65 - 32 * k * (1 - k)); c.rotate(angle);
+          c.ellipse(0, 0, (n % 3 + 2) * size, 1.8 * size, 0, 0, 6.29); break;
+        case "dinde":
+          c.translate(x * 0.8, y * 0.4 - 15 * k); c.rotate(0.38 * Math.sin(9 * k + n));
+          c.moveTo(-2, 1); c.quadraticCurveTo(-3, -2, 1, -9 * size);
+          c.quadraticCurveTo(1, -4, 3, 0); c.quadraticCurveTo(0, 4, -2, 1); break;
+        case "ane":
+          c.translate(x, 6 + y * 0.42 - 36 * k * (1 - k)); c.rotate(angle + spin * 5);
+          c.rect(-2 * size, -1.6, 4 * size, 3.2); break;
+        case "cavia":
+          c.rotate(angle); c.moveTo(4, 0); c.lineTo(r * 0.7, 3 * Math.sin(k * 34 + n));
+          c.lineTo(r * 0.55, -2); c.lineTo(r + 3, 0); c.lineTo(r * 0.65, 0); break;
+        case "chat":
+          c.rotate(ultimate && n % 2 ? -0.75 : 0.75); c.translate(spread * 22, 8 - 16 * out);
+          c.moveTo(0, -11); c.quadraticCurveTo(-4 * size, 0, 0, 13); c.quadraticCurveTo(-1, 0, 0, -11); break;
+        case "chien":
+          c.scale(1, n % 2 ? -1 : 1); c.translate(spread * 28, -16 + 10 * Math.sin(Math.PI * out));
+          c.moveTo(-2, 0); c.quadraticCurveTo(-1, 6, 2, 9 * size); c.lineTo(2, 0); break;
+        case "meuh":
+        case "pintade":
+          c.scale(1, id === "meuh" ? 0.47 : 1);
+          c.rotate(angle + spin * (id === "meuh" ? 0.35 : 2));
+          c.arc(0, 0, r, 0, 4.8 / count); c.arc(0, 0, r - 2 * size, 4.8 / count, 0, true); break;
+        case "bouc":
+          c.scale(n % 2 ? -1 : 1, 1); c.translate(3 + n * 1.4, 7 - out * 8);
+          c.moveTo(0, 5); c.quadraticCurveTo(r, 1, 5, -12); c.quadraticCurveTo(r - 5, 0, 0, 5); break;
+        case "cochon":
+        case "taureau":
+          c.scale(direction, 1); c.translate(r - 9, spread * 25);
+          c.moveTo(-r, -size); c.lineTo(id === "taureau" ? 13 : 7, 0); c.lineTo(-r, size); break;
+        case "cheval":
+          c.translate(spread * 2 * r, (n % 2 ? 5 : -5) - 6 * k);
+          c.rotate(-0.4 * direction); c.arc(0, 0, 3.5 * size, -0.5, 3.65);
+          c.arc(0, 0, 2 * size, 3.65, -0.5, true); break;
+        case "coq":
+          c.rotate(spread * 3.6); c.moveTo(-1.6 * size, -5); c.lineTo(0, -r * 1.4); c.lineTo(1.6 * size, -5); break;
       }
+      c.closePath();
+      c.fillStyle = n % 3 ? ink : light; c.fill("evenodd");
+      c.strokeStyle = n % 3 ? light : "#fff8db"; c.lineWidth = 0.55; c.stroke();
+      c.restore();
     }
-    c.stroke();
+    c.restore();
+  }
+  function drawWaveCast(c, t, iso) {
+    if (!waveCast || waveCast.owner !== p) return;
+    var f = waveCast, k = (t - f.time) / (f.ultimate ? 820 : 560);
+    if (k >= 1) { waveCast = null; return; }
+    if (k < 0) return;
+    c.save();
+    c.translate(iso ? isoX(f.x, f.y) - camX : f.x, iso ? isoY(f.x, f.y) - camY - 12 : f.y - 6);
+    var scale = (iso ? 1.6 : 1) * (f.ultimate ? 1.45 : 1);
+    c.scale(scale, scale);
+    c.globalAlpha *= Math.min(1, k * 14, (1 - k) * 1.8);
+    waveFragments(c, f.id, k, f.ultimate, true, f.direction);
+    c.restore();
   }
   function drawWaveHits(c, t, iso) {
-    if (!inHeroWave()) { waveHits.length = 0; return; }
+    if (!inHeroWave()) { waveHits.length = 0; waveCast = null; return; }
+    drawWaveCast(c, t, iso);
+    var budget = perf.low ? 2 : 9;
     for (var i = waveHits.length - 1; i >= 0; i--) {
       var hit = waveHits[i], e = hit.target, id = hit.id;
       var k = (t - hit.time) / (hit.ultimate ? 535 : 355);
@@ -9281,28 +9370,32 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if (k < 0) continue;
       var live = e.hp > 0 && !e.dead;
       var x = (live ? e.vx : hit.x) * TILE + 8, y = (live ? e.vy : hit.y) * TILE + 8;
-      var P = AFX.PAL[id], index = hit.ultimate ? 1 : 0;
-      if (!wavePaths[id]) wavePaths[id] = waveMarks[id].map(function (d) { return new Path2D(d); });
+      var P = AFX.PAL[id];
       c.save();
       c.translate(iso ? isoX(x,y) - camX : x, iso ? isoY(x,y) - camY - 12 : y - 4);
       var size = hit.strength * (iso ? 1.25 : 0.77);
       c.scale(size, size);
       c.globalAlpha *= Math.min(1, (1 - k) * 2.2);
       c.lineJoin = "round";
-      if (!perf.low) drawWaveTrails(c, id, k, hit.ultimate, P);
-      var count = hit.ultimate ? 8 : 4;
-      c.strokeStyle = "rgb(" + P[1] + ")";
-      c.lineWidth = 1.45 * (1 - k);
-      c.beginPath();
-      for (var j = 0; j < count; j++) {
-        var angle = j * Math.PI * 2 / count + hit.direction * 0.35;
-        var reach = 6 + 13 * (1 - Math.pow(1 - k, 3));
-        var ax = Math.cos(angle), ay = Math.sin(angle);
-        c.moveTo(ax * (reach - 6 * (1 - k)), ay * (reach - 6 * (1 - k)));
-        c.lineTo(ax * reach, ay * reach);
+      if (budget-- > 0) {
+        // Liseré de lumière qui suit les éclats, en retrait du cœur.
+        if (hit.ultimate && !perf.low && k > 0.08 && k < 0.7) {
+          c.save();
+          c.globalAlpha *= 0.32;
+          c.globalCompositeOperation = "lighter";
+          waveFragments(c, id, k - 0.08, true, false, hit.direction);
+          c.restore();
+        }
+        c.save();
+        c.globalAlpha *= 0.44 * (1 - k);
+        c.globalCompositeOperation = "lighter";
+        c.drawImage(GX.soft(P[0], 1), -22, -22, 44, 44);
+        c.restore();
+        waveFragments(c, id, k, hit.ultimate, false, hit.direction);
       }
-      c.stroke();
-      var scale = 0.6 + 0.55 * Math.sin(Math.min(1, k * 3) * Math.PI * 0.72);
+      // Le motif se rétracte dès que les fragments atteignent la périphérie.
+      var scale = (0.32 + 0.48 * Math.sin(Math.min(1, k * 4) * Math.PI * 0.68)) * (1 - 0.45 * k);
+      c.globalAlpha *= Math.min(1, (1 - k) * 1.65);
       if (id === "chat" || id === "oie") c.translate((k - 0.4) * 14, 5 - k * 13);
       else if (id === "chien") c.scale(1, 1.6 - Math.min(1, k * 4) * 0.85);
       else if (id === "cavia") c.translate(Math.sin(k * 40) * (1 - k) * 3, 0);
@@ -9311,10 +9404,7 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       else if (id === "canard" || id === "ane") c.translate(0, 7 - Math.min(1, k * 5) * 6);
       else c.translate(0, -k * 7);
       c.scale(scale, scale);
-      var path = wavePaths[id][index];
-      c.strokeStyle = "#231627"; c.lineWidth = 2.6; c.stroke(path);
-      c.fillStyle = "rgb(" + P[0] + ")"; c.fill(path, "evenodd");
-      c.strokeStyle = "rgb(" + P[1] + ")"; c.lineWidth = 0.85; c.stroke(path);
+      c.drawImage(paintedWave(id, hit.ultimate), -16, -16, 32, 32);
       c.restore();
     }
   }
@@ -14727,6 +14817,10 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   var CAST = { t0: -9999, col: "#ffd23c", name: "", big: false };
   function hexA(h, a) { h = String(h || "#ffd23c").replace("#", ""); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; var n = parseInt(h, 16); return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a.toFixed(3) + ")"; }
   function castFx(big, label) {
+    if (inHeroWave()) {
+      waveCast = { owner: p, id: state.variant, time: now(), ultimate: !!big,
+        x: p.vx * TILE + 8, y: p.vy * TILE + 8, direction: lastDir[0] < 0 ? -1 : 1 };
+    }
     CAST.t0 = now(); CAST.big = !!big; CAST.col = (FARM.accent && FARM.accent(state.variant)) || "#ffd23c";
     CAST.name = label || ((FARM_POWERS[state.variant] || {}).name || "");
     try { burst(p.vx, p.vy, CAST.col, big ? 34 : 20, big ? 170 : 120); burst(p.vx, p.vy, "#ffffff", big ? 16 : 9, 160); hitStop(big ? 90 : 45); shake(big ? 4 : 2.2, big ? 260 : 150); } catch (e) {}
