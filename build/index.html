@@ -9362,7 +9362,8 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
   function drawWaveHits(c, t, iso) {
     if (!inHeroWave()) { waveHits.length = 0; waveCast = null; return; }
     drawWaveCast(c, t, iso);
-    var budget = perf.low ? 2 : 9;
+    var budget = perf.low || perf.shed >= 2 ? 2 : waveHits.length > 16 ? 5 : 9;
+    var right = view.cols * TILE + 56, bottom = view.rows * TILE + 56;
     for (var i = waveHits.length - 1; i >= 0; i--) {
       var hit = waveHits[i], e = hit.target, id = hit.id;
       var k = (t - hit.time) / (hit.ultimate ? 535 : 355);
@@ -9370,16 +9371,19 @@ body.surv.land #kcombo { right: auto; left: 14px; top: 96px; text-align: left; t
       if (k < 0) continue;
       var live = e.hp > 0 && !e.dead;
       var x = (live ? e.vx : hit.x) * TILE + 8, y = (live ? e.vy : hit.y) * TILE + 8;
+      var sx = iso ? isoX(x,y) - camX : x - camX;
+      var sy = iso ? isoY(x,y) - camY - 12 : y - camY - 4;
+      if (!iso && (sx < -56 || sy < -56 || sx > right || sy > bottom)) continue;
       var P = AFX.PAL[id];
       c.save();
-      c.translate(iso ? isoX(x,y) - camX : x, iso ? isoY(x,y) - camY - 12 : y - 4);
+      c.translate(iso ? sx : x, iso ? sy : y - 4);
       var size = hit.strength * (iso ? 1.25 : 0.77);
       c.scale(size, size);
       c.globalAlpha *= Math.min(1, (1 - k) * 2.2);
       c.lineJoin = "round";
       if (budget-- > 0) {
         // Liseré de lumière qui suit les éclats, en retrait du cœur.
-        if (hit.ultimate && !perf.low && k > 0.08 && k < 0.7) {
+        if (hit.ultimate && !perf.low && waveHits.length <= 16 && k > 0.08 && k < 0.7) {
           c.save();
           c.globalAlpha *= 0.32;
           c.globalCompositeOperation = "lighter";
@@ -18708,7 +18712,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (isPlayer && state && state.survDeadT0 && now() - state.survDeadT0 > 220) return;
     var sp = SP[name], sc = (o.scale || 1) * (isPlayer && state && HERO.customBase[state.cls] ? 1.4 : (isPlayer && isFarmHero() ? 1.3 : 1));
     if (fableSprites) sc *= isPlayer && nocturneRun() ? 1.65 : 1.21;
-    if (isPlayer && state && state.survival) sc *= 1.25 * castScale();
+    var castingScale = isPlayer && state && state.survival ? castScale() : 1;
+    if (isPlayer && state && state.survival) sc *= 1.25 * castingScale;
     var dw = 16 * sc;
     var lo = lungeOffset(o, t), lk = o.lunge ? (t - o.lunge.t0) / 200 : -1;
     if (ISO) lo = [(lo[0] - lo[1]) * 0.75, (lo[0] + lo[1]) * 0.375];
@@ -18808,7 +18813,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (fableSprites) { sq = 0; wsq = 0; rot = 0; }
       /* grosse horde : les monstres éloignés et calmes sont copiés tels quels (sans rotation ni déformation), beaucoup plus rapide */
       if (!isPlayer && !ISO && GFX !== "toon" && bornK >= 1 && !(o.wind > 0) && !(lk >= 0 && lk < 1) && !(o.hitT && t - o.hitT < 150) && (lite || (hordeN > 45 && Math.abs(o.vx - p.vx) + Math.abs(o.vy - p.vy) > 3.2))) {
-        var lq = lite ? (entLod >= 3 ? 0.55 : entLod >= 2 ? 0.7 : 0.85) : 1; /* image plus petite = moins de travail pour le téléphone */
+        var lq = lite ? 0.85 : 1; /* image plus petite = moins de travail pour le téléphone */
         var fim = fitImg(img, Math.max(8, Math.round(dw * scaleK * lq)), fcs < 0), fdx = Math.round((px + 8 + hitx - dw / 2) * scaleK) / scaleK, fdy = Math.round((py + 16 + bob - dw) * scaleK) / scaleK;
         ctx.drawImage(fim, fdx, fdy, dw, dw);
       } else {
@@ -18817,7 +18822,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       ctx.scale(fcs * (1 - sq * 0.6) * (1 + 0.16 * wsq), (1 + sq) * (1 - 0.12 * wsq));
       if (bornK < 1) { var sb = bornK < 0.7 ? 0.25 + bornK / 0.7 * 0.9 : 1.15 - (bornK - 0.7) / 0.3 * 0.15; ctx.scale(sb, sb); ctx.globalAlpha = Math.min(ctx.globalAlpha, 0.35 + 0.65 * bornK); }
       if (img && img._pad) { var pdq = img._pad, uq = dw / 64, wq = (64 + pdq[0] + pdq[2]) * uq, hq = (64 + pdq[1] + pdq[3]) * uq; ctx.drawImage(GFX === "toon" ? img : fitImg(img, Math.round(wq * scaleK)), -dw / 2 - pdq[0] * uq, -dw - pdq[1] * uq, wq, hq); }
-      else ctx.drawImage(GFX === "toon" ? img : fitImg(img, Math.round(dw * scaleK)), -dw / 2, -dw, dw, dw);
+      else {
+        // Une seule texture par pose pendant le zoom du pouvoir.
+        var fittedWidth = Math.round(dw * scaleK / castingScale);
+        ctx.drawImage(GFX === "toon" ? img : fitImg(img, fittedWidth), -dw / 2, -dw, dw, dw);
+      }
       if (isPlayer && !fableSprites && GFX !== "toon" && state && state.cls && !state.survival && !HERO.customBase[state.cls]) drawWeaponArm(o, t, lk, (o.mv ? -0.5 : 0), camM0);
       ctx.restore();
       }
@@ -19100,7 +19109,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       C.P.forEach(function (d) { for (var i = 0; i < d[1]; i++) PL.push({ k: d[0], c: d[2][i % d[2].length], u: Math.random(), v: Math.random(), s: 0.6 + Math.random() * 0.8, ph: Math.random() * 6.283, i: i }); });
     }
     function cfg() { if (!state || !state.survival) return null; var th = survTerrain(state.survMapTheme ?? 0); if (key !== "k" + th) { key = "k" + th; build(th); } return CFG[th] || null; }
-    function lite() { return perf && (perf.shed || perf.lvl >= 5); }
+    function lite() { return perf && perf.lvl >= 5; }
     function md(a, m) { return ((a % m) + m) % m; }
     /* sous les personnages : touffes d'herbe qui ondulent (et se couchent au passage du héros), ombres de nuages */
     function under(c, t, vw, vh, camX, camY) {
@@ -19784,7 +19793,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     for (i = 0; i < secrets.length; i++) if (seen[secrets[i].y][secrets[i].x]) isoTile(CRACKH, secrets[i].x, secrets[i].y, 0);
     for (i = 0; i < traps.length; i++) if (traps[i].revealed && seen[traps[i].y][traps[i].x]) isoTile(TRAPH[traps[i].kind], traps[i].x, traps[i].y, 0);
     ctx.save(); isoGround();
-    if (GFX === "dark" && !perf.shed) drawDecals(t);
+    if (GFX === "dark") drawDecals(t);
     for (i = 0; i < zones.length; i++) {
       var zn = zones[i], zage = gtime - zn.t0;
       if (!zn.done && zage < 0) continue;
@@ -20143,13 +20152,20 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     function chunk(ccx, ccy, th) {
       var k = ccx + "," + ccy, c = GC.map[k];
-      if (c) return c;
+      if (c) {
+        // Éviter qu’un bloc encore visible soit évincé par le préchargement.
+        if (GC.order[GC.order.length - 1] !== k) {
+          GC.order.splice(GC.order.indexOf(k), 1);
+          GC.order.push(k);
+        }
+        return c;
+      }
       c = GC.map[k] = bake(ccx, ccy, th); GC.order.push(k); GC.nb = (GC.nb || 0) + 1;
       if (GC.order.length > GC.max) delete GC.map[GC.order.shift()];
       return c;
     }
     function ground(c, th, tx0, ty0, tx1, ty1, t) {
-      var key = (nocturneRun()?state.survMapTheme:"-") + "|" + W + "x" + H + "|" + th + "|" + GFX + "|" + GC.ver + "|" + scaleK;
+      var key = (nocturneRun()?state.survMapTheme:"-") + "|" + W + "x" + H + "|" + th + "|" + GFX + "|" + GC.ver;
       key += "|" + survivalSoil.naturalWidth;
       if (key !== GC.key) { GC.key = key; GC.map = {}; GC.order = []; }
       var c0 = Math.floor(tx0 / CS), c1 = Math.floor(tx1 / CS), r0 = Math.floor(ty0 / CS), r1 = Math.floor(ty1 / CS), S = CS * TILE;
@@ -20157,6 +20173,19 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var nb0 = GC.nb || 0;
       for (var cy = r0; cy <= r1; cy++) for (var cx = c0; cx <= c1; cx++) c.drawImage(chunk(cx, cy, th), cx * S, cy * S, S, S);
       /* si rien n'a été préparé à cette image, on prépare un bloc de la couronne autour de l'écran (évite les à-coups en se déplaçant) */
+      // Lors d'un changement de résolution les anciens blocs restent utilisables.
+      // Ne renouveler qu'un bloc visible par image, après les blocs manquants.
+      if ((GC.nb || 0) === nb0) {
+        var target = tileRes() * CS;
+        upgrade: for (var ry = r0; ry <= r1; ry++) for (var rx = c0; rx <= c1; rx++) {
+          var keyXY = rx + "," + ry;
+          if (GC.map[keyXY].width !== target) {
+            GC.map[keyXY] = bake(rx, ry, th);
+            GC.nb++;
+            break upgrade;
+          }
+        }
+      }
       if ((GC.nb || 0) === nb0) { outer: for (var py0 = r0 - 1; py0 <= r1 + 1; py0++) for (var px0 = c0 - 1; px0 <= c1 + 1; px0++) if (!GC.map[px0 + "," + py0]) { chunk(px0, py0, th); break outer; } }
       /* eau et lave restent animées : dessinées par-dessus */
       var fr = Math.floor(t / 420) % 2;
@@ -20197,8 +20226,20 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       x.putImageData(id, 0, 0); FOG[th] = c; return c;
     }
     /* 1) halos colorés posés sur le sol, sous les personnages */
+    var lastLight = -Infinity, lightTheme, lightStyle, lightOwner, lightVersion;
     function pools(c, t, th, vw, vh, camX, camY) {
-      LL.length = 0; collect(t, vw, vh, camX, camY);
+      // Réutiliser la lumière en coordonnées du monde, y compris pendant les ultimes.
+      var interval = perf.low || perf.shed ? 50 : 1000 / 30;
+      var refresh = !LX || !LC2 || p !== lightOwner || th !== lightTheme || GFX !== lightStyle ||
+        GC.ver !== lightVersion || t - lastLight >= interval - 0.5 ||
+        LC.width !== Math.ceil(vw / LS) + 2 || LC.height !== Math.ceil(vh / LS) + 2 ||
+        Math.abs(camX - LS - LX.x0) >= LS || Math.abs(camY - LS - LX.y0) >= LS;
+      if (refresh) {
+        LL.length = 0;
+        collect(t, vw, vh, camX, camY);
+        buildLight(t, th, vw, vh, camX, camY);
+        lastLight = t; lightTheme = th; lightStyle = GFX; lightOwner = p; lightVersion = GC.ver;
+      }
       c.save(); c.globalCompositeOperation = "lighter";
       var K = GFX === "dark" ? 0.17 : 0.11, nP = 0;
       for (var i = 0; i < LL.length && nP < 14; i += 5) {
@@ -20256,7 +20297,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       }
     }
     /* 2) pénombre : les bords s'assombrissent, les zones éclairées gardent leurs couleurs */
-    function light(c, t, th, vw, vh, camX, camY) {
+    function buildLight(t, th, vw, vh, camX, camY) {
       var w = Math.ceil(vw / LS) + 2, h = Math.ceil(vh / LS) + 2, i;
       if (!LC) { LC = mkCanvas(w, h); }
       if (LC.width !== w || LC.height !== h) { LC.width = w; LC.height = h; }
@@ -20284,8 +20325,10 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (!LC2) LC2 = mkCanvas(w * LS, h * LS);
       if (LC2.width !== w * LS || LC2.height !== h * LS) { LC2.width = w * LS; LC2.height = h * LS; }
       var l2 = LC2.getContext("2d"); l2.imageSmoothingEnabled = true; l2.globalCompositeOperation = "copy"; l2.drawImage(LC, 0, 0, w * LS, h * LS);
+    }
+    function light(c) {
       c.save(); c.globalCompositeOperation = "multiply"; c.imageSmoothingEnabled = false;
-      c.drawImage(LC2, LX.x0, LX.y0, w * LS, h * LS);
+      c.drawImage(LC2, LX.x0, LX.y0);
       c.restore();
       return true;
     }
@@ -20373,7 +20416,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         if (x + 1 < W && g[y][x + 1] === 1) ctx.drawImage(AOR, ux * TILE + TILE - 6, uy * TILE);
       }
     }
-    if (GFX === "dark" && !perf.shed) drawDecals(t);
+    if (GFX === "dark") drawDecals(t);
     LIVE.under(ctx, t, vw, vh, camX, camY);
     if (state.survival) {
       for (var uy2 = ty0; uy2 <= ty1; uy2++) for (var ux2 = tx0; ux2 <= tx1; ux2++) {
@@ -20463,11 +20506,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         ctx.lineWidth = 1.5; ctx.strokeStyle = "#99f2c5"; ctx.stroke(); ctx.restore();
       }
     }
-    if (SV && !(smallScr() && perf.shed)) GX.pools(ctx, t, th, vw, vh, camX, camY);
+    if (SV) GX.pools(ctx, t, th, vw, vh, camX, camY);
     FX2.under(ctx, t);
     var list = collectTopEnemies(vw, vh);
     /* la fluidité passe avant tout : plus il y a de monstres, ou plus le jeu ralentit, plus les monstres ordinaires sont dessinés simplement (les boss et les élites gardent tous leurs détails) */
-    entLod = perf.lvl >= 5 || perf.shed >= 2 ? 3 : (perf.lvl >= 3 || hordeN > 140 || perf.shed) ? 2 : (perf.lvl >= 1 || hordeN > 90) ? 1 : 0;
+    entLod = perf.lvl >= 5 ? 3 : (perf.lvl >= 3 || hordeN > 140) ? 2 : (perf.lvl >= 1 || hordeN > 90) ? 1 : 0;
     for (i = 0; i < list.length; i++) drawEnt(list[i].skin && SP[list[i].skin] ? list[i].skin : list[i].type, list[i], t, false);
     drawEnt(CLASSES[state.cls || "warrior"].spr, p, t, true);
     if (state.famT > 0) {
@@ -20638,7 +20681,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     if (!state.survival) { if (GFX === "dark") drawLightDark(sight, flick, t, vw, vh); else drawLight(sight, flick); }
 
-    if (SV) { if (!perf.flat && !perf.shed) GX.light(ctx, t, th, vw, vh, camX, camY); } /* éclairage de survie : lumière du héros, braseros, sorts, lave, vignette et brume */
+    if (SV) GX.light(ctx);
     else {
       var gx = p.vx * TILE + 8, gy = p.vy * TILE + 8;
       var rad = sight * TILE * (0.92 + 0.05 * Math.sin(t / 140) + 0.03 * Math.sin(t / 61));
@@ -20783,16 +20826,15 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
 
   var last = 0;
-  var perf = { ema: 16, n: 0, low: false, flat: false, lvl: 0, prev: 0, locked: false, win: [], wk: [], iv: [], shed: 0, shedLv: 0, shedUntil: 0 }, kCap = 4;
-  /* délestage d'effets : quand le jeu ralentit (ou dès qu'un ultime est lancé), on coupe 2 s les effets décoratifs les plus chers (éclairage, traces au sol, particules en trop) sans toucher à la résolution choisie */
+  var perf = { ema: 16, n: 0, low: false, lvl: 0, prev: 0, locked: false, win: [], wk: [], iv: [], shed: 0, shedLv: 0, shedUntil: 0 }, kCap = 4;
+  /* Réduire les particules secondaires sous charge, en conservant la lumière du décor. */
   function shedFx(lv, ms) { perf.shedLv = Math.max(perf.shedLv, lv); perf.shedUntil = Math.max(perf.shedUntil, performance.now() + ms); }
-  /* qualité : Auto (s'adapte à la fluidité mesurée), Haute, Moyenne, Basse.
-     6 niveaux (netteté de l'image / éclairage / effets) : 0 = 4 / oui / complets ; 1 = 3,5 / oui ; 2 = 3 / oui ; 3 = 3 / non ; 4 = 2,5 / non ; 5 = 2 / non / effets réduits */
+  /* Les niveaux 2 et 3 ont la même résolution, avec des budgets d'effets différents. */
   var QMODE = "auto"; try { var qm0 = localStorage.getItem("donjon-q"); if (qm0 === "high" || qm0 === "mid" || qm0 === "low") QMODE = qm0; } catch (err) {}
   function setPerfLevel(l, noResize) {
-    perf.lvl = l; kCap = [4, 3.5, 3, 3, 2.5, 2][l]; perf.flat = l >= 5; perf.low = l >= 5;
+    perf.lvl = l; kCap = [4, 3.5, 3, 3, 2.5, 2][l]; perf.low = l >= 5;
     try { document.body.classList.toggle("lowfx", l >= 5); } catch (err) {}
-    perf.n = 0; perf.ema = 16; perf.win = []; perf.wk = []; if (!noResize) { try { resize(); } catch (err) {} }
+    perf.slowWindows = 0; perf.n = 0; perf.ema = 16; perf.win = []; perf.wk = []; if (!noResize) { try { resize(); } catch (err) {} }
   }
   function perfStartLevel() {
     if (QMODE === "high") return 0; if (QMODE === "mid") return 2; if (QMODE === "low") return 4;
@@ -20808,10 +20850,20 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     fpsEl.style.display = "block"; fpsN++;
     if (t - fpsT > 500) { fpsEl.textContent = Math.round(fpsN * 1000 / (t - fpsT)) + " fps · Q" + perf.lvl + (QMODE === "auto" ? "a" : ""); fpsN = 0; fpsT = t; }
   }
-  function loop() {
+  var nextFrameAt = 0, previousCap = -1;
+  function frameDue(t, cap) {
+    if (cap !== previousCap) { previousCap = cap; nextFrameAt = t; }
+    if (!cap) return true;
+    if (t + 1 < nextFrameAt) return false;
+    var period = 1000 / cap;
+    // Conserver la phase sur les écrans 90/120 Hz, sans rattraper une longue pause.
+    nextFrameAt = t - nextFrameAt >= period ? t + period : nextFrameAt + period;
+    return true;
+  }
+  function loop(frameTime) {
     requestAnimationFrame(loop);
+    if (!frameDue(frameTime, FPSCAP)) return;
     var t = now();
-    if (FPSCAP && last && t - last < 1000 / FPSCAP - 3) return;
     var dt = last ? Math.min(50, t - last) : 16;
     if (last && mode === "play") {
       perf.ema += (Math.min(120, t - last) - perf.ema) * 0.05; perf.n++;
@@ -20823,15 +20875,17 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (QMODE === "auto" && !perf.locked && perf.n >= 30 && perf.n % 10 === 0) {
         var ws = perf.win.slice().sort(function (a, b) { return a - b; }), med = ws[15], p75 = ws[22], p90 = ws[27], p10 = ws[3];
         var pk = FPSCAP === 30 ? 1.75 : 1; /* limité à 30 images/s : les seuils suivent */
-        if (p75 > 26 * pk || med > 21 * pk) {
+        var slow = p75 > 26 * pk || (med > 21 * pk && p10 > 13 * pk);
+        perf.slowWindows = slow ? perf.slowWindows + 1 : 0;
+        if (slow && perf.slowWindows >= (med > 38 * pk ? 1 : 3)) {
           /* appareil bridé (écran à 30 Hz, économie d'énergie) : baisser ne fait pas aller plus vite → on revient au cran d'avant et on s'arrête */
           if (perf.prev && p10 >= 29 * pk && p10 > perf.prev.p10 - 2 && (perf.lvl - perf.prev.lvl >= 2 || perf.lvl >= 5)) { setPerfLevel(perf.prev.lvl); perf.locked = true; }
           else if (perf.lvl < 5) { if (!perf.prev) perf.prev = { lvl: perf.lvl, p10: p10 }; perf.cap = Math.max(perf.cap || 0, perf.lvl + 1); perf.upT = performance.now() + 20000; setPerfLevel(Math.min(5, perf.lvl + (med > 38 ? 2 : 1))); }
-        } else {
+        } else if (!slow) {
           if (perf.prev && med <= 24 * pk) perf.prev = 0;
           /* très fluide depuis 3 s : on regagne un cran de finesse, sans dépasser « Moyenne » ni revenir à un cran qui a déjà ramé */
           var wq = perf.wk.slice().sort(function (a, b) { return a - b; }), wk90 = wq.length >= 30 ? wq[27] : 99; /* l'écran cadence les images (16,7 ms à 60 Hz) : on regarde le temps de calcul, pas l'intervalle */
-          if (perf.n >= 180 && wk90 <= 8.5 && p90 <= 20 * pk && perf.lvl > Math.max(2, perf.cap || 0) && performance.now() > (perf.upT || 0)) setPerfLevel(perf.lvl - 1);
+          if (!perf.shed && perf.n >= 180 && wk90 <= 8.5 && p90 <= 20 * pk && perf.lvl > Math.max(2, perf.cap || 0) && performance.now() > (perf.upT || 0)) setPerfLevel(perf.lvl - 1);
         }
       }
     }
@@ -20894,7 +20948,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     view.cols = cols; view.rows = rows;
     var k = Math.max(1, Math.min(state && state.survival ? (kCap || 4) : 6, Math.ceil(tile * dpr / TILE)));
-    canvas.width = cols * TILE * k; canvas.height = rows * TILE * k;
+    if (canvas.width !== cols * TILE * k) canvas.width = cols * TILE * k;
+    if (canvas.height !== rows * TILE * k) canvas.height = rows * TILE * k;
     canvas.style.width = (cols * tile) + "px";
     canvas.style.height = (rows * tile) + "px";
     scaleK = k; cw = cols * tile; ts = tile;
