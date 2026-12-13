@@ -18912,6 +18912,10 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       // La plante du pied et le noyau sombre partagent la même ordonnée.
       bob = sy0 - (py + 16) + dw * (1 - img.footLine);
       sw = dw * 0.26;
+      ctx.save();
+      ctx.globalAlpha *= 0.34;
+      ctx.drawImage(GX.soft("255,181,77",1),sx0-dw,sy0-dw*0.68,dw*2,dw*1.12);
+      ctx.restore();
       ctx.drawImage(GX.shadow(), sx0 - sw, sy0 - sw * 0.32, sw * 2, sw * 0.64);
       ctx.drawImage(GX.shadow(), sx0 - sw * 0.58, sy0 - sw * 0.13, sw * 1.16, sw * 0.26);
     } else if (!lite || entLod === 1) {
@@ -19273,6 +19277,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var C = cfg(); if (!C) return;
       if (C.tuft && !lite()) {
         var tx0 = Math.floor(camX / TILE) - 1, tx1 = Math.floor((camX + vw) / TILE) + 1, ty0 = Math.floor(camY / TILE) - 1, ty1 = Math.floor((camY + vh) / TILE) + 1, hx = p.vx * TILE + 8, hy = p.vy * TILE + 12, n = 0, dens = perf && perf.lvl >= 4 ? 70 : 130;
+        if (nocturneRun()) dens *= 0.48;
         for (var uy = ty0; uy <= ty1; uy++) for (var ux = tx0; ux <= tx1; ux++) {
           var hsh = hash(ux, uy); if (hsh >= dens) continue;
           var X = ((ux % W) + W) % W, Y = ((uy % H) + H) % H;
@@ -19283,7 +19288,9 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           if (dd < 260) sk += (dx >= 0 ? 0.75 : -0.75) * (1 - dd / 260);
           var gk = (t - gust.t0) / gust.dur; if (gk > 0 && gk < 1) { var gxp = camX - 60 + (vw + 120) * gk, gd = Math.abs(wx - gxp); if (gd < 50 && Math.abs(wy - gust.y) < 90) sk += 0.45 * (1 - gd / 50); }
           var img = tuftSpr(C.tuft, v, C.flower && hsh % 4 === 0 ? C.flower[hsh % C.flower.length] : null);
-          c.save(); c.translate(wx, wy); c.transform(1, 0, -sk, 1, 0, 0); c.drawImage(img, -6.5, -11, 13, 11); c.restore();
+          c.save(); c.translate(wx, wy);
+          if (nocturneRun()) { c.globalAlpha *= 0.54; var height = 0.6 + v * 0.16; c.scale(height,height); }
+          c.transform(1, 0, -sk, 1, 0, 0); c.drawImage(img, -6.5, -11, 13, 11); c.restore();
         }
       }
       if (C.cloud && !lite() && !(perf && perf.lvl >= 3)) { /* une seule ombre de nuage, petite : c'est la partie la plus chère à dessiner */
@@ -19762,8 +19769,9 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   function nocturneRun() { return !!(fableSprites && state && state.survival); }
   var fableDetails = [], detailsImage = new Image();
+  var terrainIds = [10,11,6,4,1,0,7,2,3,5,9,8,13,14,15,16,17,12];
   detailsImage.onload = function () {
-    [10,11,6,4,1,0,7,2,3,5,9,8,13,14,15,16,17,12].forEach(function(id,i){
+    terrainIds.forEach(function(id,i){
       var tile = mkCanvas(192,192);
       tile.getContext("2d").drawImage(detailsImage,(i%6)*192,Math.floor(i/6)*192,192,192,0,0,192,192);
       tile.flat = true; fableDetails[id] = tile;
@@ -19771,8 +19779,22 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     GCkey=""; GX.reset();
   };
   detailsImage.src="img/fable-details.webp";
-  function sceneryDecor(th, variant) {
-    if(nocturneRun() && variant%3===1 && fableDetails[state.survMapTheme]) return fableDetails[state.survMapTheme];
+  var quietTile = mkCanvas(1,1), detailVariants = {};
+  quietTile.flat = true;
+  function sceneryDecor(th, variant, x, y) {
+    if (nocturneRun() && fableDetails[state.survMapTheme]) {
+      var seed = hash2(x,y) % 100;
+      if (seed < 66) return quietTile;
+      var id = state.survMapTheme, k = seed % 6, key = id * 6 + k;
+      if (!detailVariants[key]) {
+        var tile = mkCanvas(96,96), ink = tile.getContext("2d"), size = 43 + 15 * (k % 3);
+        ink.translate(48,48); ink.rotate((k - 2.5) * 0.095);
+        ink.scale(k % 2 ? -1 : 1,1); ink.globalAlpha = 0.83;
+        ink.drawImage(fableDetails[id],-size/2,-size/2,size,size);
+        tile.flat = true; detailVariants[key] = tile;
+      }
+      return detailVariants[key];
+    }
     var original = DECORH[th][(variant - 1) % DECORH[th].length];
     if (state.survival && (!original.flat || variant === 1) && sceneryCells[34 + th]) return sceneryCells[34 + th];
     return original;
@@ -19784,7 +19806,40 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   // One painted material spans four map tiles in each direction.
   var survivalSoil = new Image(), soilTheme = -1, soilTiles = [];
   survivalSoil.src = "img/sols-survie.webp";
+  var fableSoil = new Image(), groundId = -1, groundCells = [];
+  fableSoil.onload = function () { GCkey = ""; GX.reset(); };
+  fableSoil.src = "img/sols-fable.webp";
+  // Crossfade opposite edges once per location before slicing the 8x8 ground cache.
+  function prepareGround(id, index) {
+    var sheet = mkCanvas(576,576), g = sheet.getContext("2d");
+    var w = fableSoil.naturalWidth / 6, h = fableSoil.naturalHeight / 3;
+    g.drawImage(fableSoil,index%6*w+6,Math.floor(index/6)*h+6,w-12,h-12,0,0,576,576);
+    for (var axis=0; axis<2; axis++) {
+      var strip = mkCanvas(axis ? 512 : 64,axis ? 64 : 576), pen = strip.getContext("2d");
+      pen.drawImage(sheet,axis ? 0 : -512,axis ? -512 : 0);
+      var fade = pen.createLinearGradient(0,0,axis ? 0 : 64,axis ? 64 : 0);
+      fade.addColorStop(0,"#000"); fade.addColorStop(1,"transparent");
+      pen.globalCompositeOperation = "destination-in";
+      pen.fillStyle = fade; pen.fillRect(0,0,strip.width,strip.height);
+      g.drawImage(strip,0,0);
+    }
+    g.fillStyle = "rgba(10,9,25,0.22)"; g.fillRect(0,0,512,512);
+    for (var i=0; i<64; i++) {
+      var cell = mkCanvas(64,64);
+      cell.getContext("2d").drawImage(sheet,i%8*64,Math.floor(i/8)*64,64,64,0,0,64,64);
+      groundCells[i] = cell;
+    }
+    groundId = id;
+  }
   function soilTile(theme, x, y) {
+    if (nocturneRun() && fableSoil.naturalWidth) {
+      var id = state.survMapTheme;
+      if (id !== groundId) {
+        var index = terrainIds.indexOf(id);
+        if (index >= 0) prepareGround(id,index);
+      }
+      if (groundId === id && id >= 0) return groundCells[(y & 7)*8 + (x & 7)];
+    }
     if (!state.survival || !survivalSoil.naturalWidth || theme < 0 || theme > 12) return null;
     if (soilTheme !== theme) { soilTheme = theme; soilTiles = []; }
     var col = ((x % 8) + 8) % 8, row = ((y % 8) + 8) % 8, key = row * 8 + col;
@@ -19832,7 +19887,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (g[y][x] === 1 && !(bprop[y] && bprop[y][x])) continue;
       var hzi = g[y][x] === 0 ? hz[y][x] : 0;
       isoTile(hzi ? hazTile(th, hzi, 0) : soilTile(th, x, y) || FLOORH[th][floorVar(x, y, FLOORH[th].length)], x, y, 0);
-      var dc = decor[y] && decor[y][x] ? sceneryDecor(th, decor[y][x]) : null;
+      var dc = decor[y] && decor[y][x] ? sceneryDecor(th, decor[y][x], x, y) : null;
       if (dc && dc.flat) isoTile(dc, x, y, 0);
       // ombre douce au pied des murs voisins
       var aoN = y > 0 && g[y - 1][x] === 1, aoW = x > 0 && g[y][x - 1] === 1;
@@ -19998,7 +20053,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       for (x = fromX; x <= toX; x++) {
         if (!seen[y][x]) continue;
         if (g[y][x] === 1) { if (bprop[y][x]) { var bpi2 = sceneryProp(th, bprop[y][x]); if (bpi2) dr.push({ k: x + y + 1.02, t: 1, x: x, y: y, img: bpi2 }); } else if (wallExposed(x, y) || nearFloor(x, y)) dr.push({ k: x + y + 1, t: 0, x: x, y: y }); }
-        else if (decor[y] && decor[y][x]) { var dp = sceneryDecor(th, decor[y][x]); if (!dp.flat) dr.push({ k: x + y + 1.02, t: 1, x: x, y: y, img: dp }); }
+        else if (decor[y] && decor[y][x]) { var dp = sceneryDecor(th, decor[y][x], x, y); if (!dp.flat) dr.push({ k: x + y + 1.02, t: 1, x: x, y: y, img: dp }); }
       }
     }
     for (i = 0; i < items.length; i++) if (seen[items[i].y][items[i].x]) dr.push({ k: items[i].x + items[i].y + 1.03, t: 2, it: items[i] });
@@ -20240,7 +20295,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           var hzv = hz[Y] ? hz[Y][X] : 0;
           if (hzv === 3) x.drawImage(relief(hazTile(th, 3, 0), 0.6), px0, py0, TILE, TILE);
           else x.drawImage(soilTile(th, ux, uy) || relief(FL[floorVar(X, Y, FL.length)]), px0, py0, TILE, TILE);
-          if (!hzv && !scatter && decor[Y] && decor[Y][X]) x.drawImage(sceneryDecor(th, decor[Y][X]), px0, py0, TILE, TILE);
+          if (!hzv && !scatter && decor[Y] && decor[Y][X]) x.drawImage(sceneryDecor(th, decor[Y][X], X, Y), px0, py0, TILE, TILE);
         }
       }
       if (scatter) {
@@ -20252,7 +20307,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         }
         for (uy = oy; uy < oy + CS; uy++) for (ux = ox; ux < ox + CS; ux++) {
           X = ((ux % W) + W) % W; Y = ((uy % H) + H) % H;
-          if (g[Y][X] === 0 && !(hz[Y] && hz[Y][X]) && decor[Y] && decor[Y][X]) x.drawImage(sceneryDecor(th, decor[Y][X]), ux * TILE, uy * TILE, TILE, TILE);
+          if (g[Y][X] === 0 && !(hz[Y] && hz[Y][X]) && decor[Y] && decor[Y][X]) x.drawImage(sceneryDecor(th, decor[Y][X], X, Y), ux * TILE, uy * TILE, TILE, TILE);
         }
       }
       /* taches d'ombre et de couleur douces : cassent la répétition des dalles */
@@ -20567,7 +20622,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         var hzv = hz[y] ? hz[y][x] : 0;
         if (hzv) ctx.drawImage(hazTile(th, hzv, Math.floor(t / 420) % 2), ux * TILE, uy * TILE, TILE + OV, TILE + OV);
         else ctx.drawImage(FLOORH[th][floorVar(x, y, FLOORH[th].length)], ux * TILE, uy * TILE, TILE + OV, TILE + OV);
-        if (decor[y] && decor[y][x]) ctx.drawImage(sceneryDecor(th, decor[y][x]), ux * TILE, uy * TILE, TILE, TILE);
+        if (decor[y] && decor[y][x]) ctx.drawImage(sceneryDecor(th, decor[y][x], x, y), ux * TILE, uy * TILE, TILE, TILE);
         if (y > 0 && g[y - 1][x] === 1) ctx.drawImage(AOT, ux * TILE, uy * TILE);
         if (x > 0 && g[y][x - 1] === 1) ctx.drawImage(AOL, ux * TILE, uy * TILE);
         if (x + 1 < W && g[y][x + 1] === 1) ctx.drawImage(AOR, ux * TILE + TILE - 6, uy * TILE);
