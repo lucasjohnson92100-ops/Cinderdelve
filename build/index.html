@@ -19265,11 +19265,65 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       x.strokeStyle = "rgba(255,255,255,0.45)"; x.lineWidth = 1; x.beginPath(); x.moveTo(4, 6); x.lineTo(16, 6); x.stroke();
       return (SPR[k] = c);
     }
-    function build(th) {
-      PL = []; var C = CFG[th]; if (!C) return;
+    function build(C) {
+      PL = []; if (!C) return;
       C.P.forEach(function (d) { for (var i = 0; i < d[1]; i++) PL.push({ k: d[0], c: d[2][i % d[2].length], u: Math.random(), v: Math.random(), s: 0.6 + Math.random() * 0.8, ph: Math.random() * 6.283, i: i }); });
     }
-    function cfg() { if (!state || !state.survival) return null; var th = survTerrain(state.survMapTheme ?? 0); if (key !== "k" + th) { key = "k" + th; build(th); } return CFG[th] || null; }
+    // Couleurs et mouvement propres au lieu, indépendants du terrain de collision.
+    var atmospheres = [
+      ["mist","#9c8cff"], ["ray","#72dcff"], ["mist","#ff641f"], ["ray","#95deff"],
+      ["mist","#5ef1ba"], ["ray","#ffdc89"], ["ray","#cbec91"], ["ray","#ffb65c"],
+      ["mist","#64e5eb"], ["ray","#ffedb9"], ["ray","#ffcd77"], ["ray","#eda673"],
+      ["mist","#ed5655"], ["mist","#ffb9cf"], ["ray","#edac64"], ["ray","#66f8ec"],
+      ["mist","#d28167"], ["mist","#91baff"]
+    ];
+    var localWeather = {
+      13:{P:[["twk",6,["#ffeddc","#ffbed9"]],["mote",3,["#ffe9cc"]]]},
+      14:{P:[["leaf",4,["#cd8945","#9c6332"]],["mote",4,["#ebb376"]]]},
+      15:{P:[["twk",7,["#8bffec","#ffc97b"]],["ember",2,["#ff9730"]]]},
+      16:{P:[["mote",7,["#dfa67a","#ffd898"]]]},
+      17:{P:[["snow",15,["#d2f3ff","#a9daff"]],["twk",5,["#bcffff"]]]}
+    };
+    var light, mist, currentWeather;
+    function makeLight(id) {
+      var style = atmospheres[id] || atmospheres[0], col = style[1];
+      mist = style[0] === "mist";
+      light = mkCanvas(mist ? 144 : 88,mist ? 44 : 152);
+      var b = light.getContext("2d");
+      function pool(x,y,w,h,opacity) {
+        b.save(); b.translate(x,y); b.scale(w,h);
+        var f = b.createRadialGradient(0,0,0,0,0,1);
+        f.addColorStop(0,col); f.addColorStop(1,col+"00");
+        b.globalAlpha=opacity; b.fillStyle=f; b.fillRect(-1,-1,2,2); b.restore();
+      }
+      if (mist) {
+        for (var j=0;j<20;j++) {
+          var u=j/19;
+          pool(25+94*u,22+6*Math.sin(7*u+id)+3*Math.cos(14*u),23,4+j%9,0.12*Math.sin(Math.PI*u));
+        }
+      } else {
+        pool(30,126,30,11,0.46);
+        pool(45,76,37,75,0.14);
+        b.transform(1,0,-0.36,1,45,0);
+        var beam=b.createLinearGradient(0,0,0,130);
+        beam.addColorStop(0,col+"00"); beam.addColorStop(0.55,col); beam.addColorStop(1,col+"00");
+        b.fillStyle=beam;
+        for (var i=0;i<9;i++) {
+          b.globalAlpha=i%3===0?0.25:0.11;
+          b.fillRect(10+i*3,0,[8,2,1,4,9,1,2,6,1][i],130);
+        }
+      }
+    }
+    function cfg() {
+      if (!state || !state.survival) return null;
+      var fable=nocturneRun(), id=state.survMapTheme ?? 0;
+      var next=fable ? "f"+id : "k"+id;
+      if (key === next) return currentWeather;
+      currentWeather=(fable && localWeather[id]) || CFG[survTerrain(id)];
+      key=next; build(currentWeather);
+      if (fable) makeLight(id);
+      return currentWeather;
+    }
     function lite() { return perf && perf.lvl >= 5; }
     function md(a, m) { return ((a % m) + m) % m; }
     /* sous les personnages : touffes d'herbe qui ondulent (et se couchent au passage du héros), ombres de nuages */
@@ -19277,7 +19331,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var C = cfg(); if (!C) return;
       if (C.tuft && !lite()) {
         var tx0 = Math.floor(camX / TILE) - 1, tx1 = Math.floor((camX + vw) / TILE) + 1, ty0 = Math.floor(camY / TILE) - 1, ty1 = Math.floor((camY + vh) / TILE) + 1, hx = p.vx * TILE + 8, hy = p.vy * TILE + 12, n = 0, dens = perf && perf.lvl >= 4 ? 70 : 130;
-        if (nocturneRun()) dens *= 0.48;
+        if (nocturneRun()) dens *= 0.36;
         for (var uy = ty0; uy <= ty1; uy++) for (var ux = tx0; ux <= tx1; ux++) {
           var hsh = hash(ux, uy); if (hsh >= dens) continue;
           var X = ((ux % W) + W) % W, Y = ((uy % H) + H) % H;
@@ -19293,7 +19347,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           c.transform(1, 0, -sk, 1, 0, 0); c.drawImage(img, -6.5, -11, 13, 11); c.restore();
         }
       }
-      if (C.cloud && !lite() && !(perf && perf.lvl >= 3)) { /* une seule ombre de nuage, petite : c'est la partie la plus chère à dessiner */
+      if (!nocturneRun() && C.cloud && !lite() && !(perf && perf.lvl >= 3)) { /* une seule ombre de nuage, petite : c'est la partie la plus chère à dessiner */
         var PW = vw * 2, PH = vh * 1.6, cw = vw * 0.62, ch = vh * 0.2;
         var cx = camX - vw * 0.5 + md(t * 0.011 - camX, PW), cy = camY - vh * 0.3 + md(90 + t * 0.004 - camY, PH);
         c.globalAlpha = 0.14; c.drawImage(GX.soft("0,10,30", 1), cx - cw / 2, cy - ch / 2, cw, ch); c.globalAlpha = 1;
@@ -19302,9 +19356,12 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     /* au-dessus des personnages : feuilles, papillons, lucioles, neige, braises, poussières, rafales */
     function over(c, t, vw, vh, camX, camY) {
       var C = cfg(); if (!C) return;
+      var painted = nocturneRun();
       var PW = vw + 48, PH = vh + 48, half = lite() || (perf && perf.lvl >= 4), s = t / 1000, i, q, x, y, a;
       for (i = 0; i < PL.length; i++) {
-        q = PL[i]; if (half && (i & 1)) continue;
+        q = PL[i];
+        if (half && (i & 1)) continue;
+        if (painted && (q.i % 3 === 2 || (q.k === "snow" && q.i % 2))) continue;
         var bx = q.u * PW, by = q.v * PH, k = q.k;
         if (k === "leaf") { bx += s * 16 * q.s + Math.sin(s * 1.3 + q.ph) * 14; by += s * 20 * q.s; }
         else if (k === "snow") { bx += s * 9 + Math.sin(s * 0.9 + q.ph) * 10; by += s * 26 * q.s; }
@@ -19314,7 +19371,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         else if (k === "fly") { bx += Math.sin(s * 0.5 + q.ph) * 26 + Math.sin(s * 1.9 + q.ph * 3) * 5; by += Math.cos(s * 0.4 + q.ph * 2) * 20; }
         else if (k === "bfly") { bx += Math.sin(s * 0.45 + q.ph) * 46 + s * 5; by += Math.sin(s * 0.8 + q.ph * 2) * 24; }
         else if (k === "bug") { bx += Math.sin(s * 2.3 + q.ph) * 16 + Math.sin(s * 5.1 + q.ph) * 4; by += Math.cos(s * 1.9 + q.ph * 2) * 14; }
-        x = camX - 24 + md(bx - camX, PW); y = camY - 24 + md(by - camY, PH);
+        var layer = painted && k !== "twk" ? 0.76 + 0.24*q.s : 1;
+        x = camX - 24 + md(bx - camX*layer, PW); y = camY - 24 + md(by - camY*layer, PH);
         if (k === "leaf") {
           var flip = Math.sin(s * 2.2 * q.s + q.ph);
           c.save(); c.translate(x, y); c.rotate(s * 1.1 * q.s + q.ph); c.scale(1, 0.35 + 0.65 * Math.abs(flip)); c.globalAlpha = 0.9; c.drawImage(leafSpr(q.c), -6.5, -4, 13, 8); c.restore();
@@ -19331,7 +19389,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           c.globalAlpha = a; c.fillStyle = q.c; var tl = 1 + 3 * a; c.fillRect(x - tl, y - 0.5, tl * 2, 1); c.fillRect(x - 0.5, y - tl, 1, tl * 2); c.globalAlpha = 1;
         } else if (k === "ember") {
           a = 0.5 + 0.5 * Math.sin(s * 5 + q.ph); c.globalAlpha = 0.35 + 0.4 * a; c.drawImage(pGlow(q.c), x - 4, y - 4, 8, 8); c.globalAlpha = 1; c.fillStyle = "#fff0c0"; c.fillRect(x - 0.6, y - 0.6, 1.2, 1.2);
-        } else if (k === "snow") { c.fillStyle = q.c; c.globalAlpha = 0.85; var r = 1 + q.s * 1.1; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); c.globalAlpha = 1; }
+        } else if (k === "snow") { c.fillStyle = q.c; c.globalAlpha = 0.85; var r = 1 + q.s * 1.1;
+          if (nocturneRun()) {
+            var size=0.7+q.s*1.8;
+            c.drawImage(GX.soft("213,240,255",1),x-size,y-size,size*2,size*2);
+          } else { c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); } c.globalAlpha = 1; }
         else if (k === "bug") { c.fillStyle = q.c; c.fillRect(x - 0.8, y - 0.8, 1.6, 1.6); c.fillStyle = "rgba(255,255,255,0.35)"; c.fillRect(x - 1.8, y - 1.2, 1, 0.8); c.fillRect(x + 0.8, y - 1.2, 1, 0.8); }
         else { c.fillStyle = q.c; var mr = 0.7 + q.s * 0.7; c.fillRect(x - mr, y - mr, mr * 2, mr * 2); }
       }
@@ -19349,7 +19411,24 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         }
       }
     }
-    return { under: under, over: over };
+    // Stable world-space patches, clipped consistently across chunk boundaries.
+    function illuminate(c, cx, cy, resolution) {
+      if (!nocturneRun()) return;
+      cfg();
+      var side = resolution * 8;
+      c.save();
+      for (var y=cy-1; y<=cy+1; y++) for (var x=cx-1; x<=cx+1; x++) {
+        var seed=hash2(x,y), scale=resolution*(0.66+(seed%37)/100);
+        var w=(mist?6:3.9)*scale, h=(mist?1.9:6.4)*scale;
+        var left=(x-cx+((seed>>>8)&255)/256)*side-w/2;
+        var top=(y-cy+((seed>>>16)&255)/256)*side-h/2;
+        if (left>=side || top>=side || left+w<=0 || top+h<=0) continue;
+        c.globalAlpha=0.54+(seed%27)/100;
+        c.drawImage(light,left,top,w,h);
+      }
+      c.restore();
+    }
+    return { under: under, over: over, illuminate: illuminate };
   })();
   function drawDecals(t) {
     var x0 = camX - 20, y0 = camY - 20, x1 = camX + view.cols * TILE + 20, y1 = camY + view.rows * TILE + 20;
@@ -20321,6 +20400,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       x.setTransform(1, 0, 0, 1, 0, 0); x.imageSmoothingEnabled = true;
       x.drawImage(dn, -R, -R, (CS + 2) * R, (CS + 2) * R);
       x.globalCompositeOperation = "soft-light"; x.drawImage(tn, -R, -R, (CS + 2) * R, (CS + 2) * R); x.globalCompositeOperation = "source-over";
+      LIVE.illuminate(x,ccx,ccy,R);
       /* fissures, cailloux et touffes : un peu de détail dans chaque coin */
       var green = th === 1 || th === 4 || th === 6;
       for (uy = 0; uy < CS; uy++) for (ux = 0; ux < CS; ux++) {
