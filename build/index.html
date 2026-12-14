@@ -10569,6 +10569,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var ph = e.hp > e.maxHp * 0.66 ? 1 : e.hp > e.maxHp * 0.33 ? 2 : 3;
     if (!e.bph) e.bph = 1;
     if (ph > e.bph) {
+      e.basicLeft=0;
       e.bph = ph; e.invulT = now() + 2000; e.stunT = 2; e.wind = 0; e.bs = "idle"; e.bcd = 2.4; e.pT = 4;
       zones = zones.filter(function (z) { return z.e !== e; });
       projs = projs.filter(function (pr) { return pr.own === "player"; });
@@ -10610,8 +10611,101 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     centaur:["Pluie céleste","#8aeaff",6],
     werewolf:["Griffes lunaires","#b7baff",3]
   };
+  // La tenue du lieutenant reste stable même si le monstre de base est tiré au sort.
+  var lieutenantArts = {
+    lt_fermier:["Sillons de feu","#ffbd46",5,"fork"],
+    lt_maire:["Carrefour interdit","#ff7861",4,"grid"],
+    lt_fumaison:["Spirale de fumée","#b8ed84",7,"fog"],
+    lt_saumure:["Bouillon des marais","#6dfcb1",5,"bubble"],
+    lt_saignee:["Stalactites sanglantes","#ff547a",3,"fang"],
+    lt_hachoir:["Pendule des morts","#bd98ff",6,"blade"],
+    lt_charcutier:["Herse du château","#ffa474",4,"grid"],
+    lt_grilleur:["Cratères en chaîne","#ff7831",9,"flare"],
+    lt_surgele:["Faille polaire","#87edff",6,"frost"],
+    lt_desosseur:["Sceau des os","#ffe29b",3,"bone"],
+    lt_rotisseur:["Couronne de foudre","#ffec56",8,"bolt"],
+    lt_capitaine:["Filet de fond","#5ceaff",5,"net"],
+    lt_saunier:["Cristaux de sel","#ffb5eb",4,"salt"],
+    lt_equarrisseuse:["Scies jumelles","#ff9748",10,"saw"],
+    lt_souffleur:["Rosace brisée","#68ffe4",5,"glass"],
+    lt_tonneliere:["Avalanche de fûts","#ef83ca",8,"barrel"],
+    lt_givrelame:["Lames du blizzard","#a8baff",6,"ice"],
+    lt_grandboucher:["Banquet final","#ff3759",8,"blade"]
+  };
+  function lieutenantCast(id,phase,a,pool,slash) {
+    var i, turn=phase===2?0.65:phase===3?-0.85:0;
+    a+=turn;
+    function crown(n,d,r,lag) {
+      for(var j=0;j<n;j++) {
+        var angle=j*2*Math.PI/n+turn;
+        pool(d*Math.cos(angle),d*Math.sin(angle),r,lag);
+      }
+    }
+    switch(id) {
+      case "lt_fermier":
+        for(i=-1;i<=1;i++) slash(a,i*2.15,9,0.93,Math.abs(i)*0.34);
+        break;
+      case "lt_maire":
+        slash(0,0,10,1.25,0); slash(Math.PI/2,0,10,1.25,0.38);
+        pool(0,0,1.55,0.74); break;
+      case "lt_fumaison":
+        for(i=0;i<7;i++) pool(i*0.49*Math.cos(i+turn),i*0.49*Math.sin(i+turn),1.08,i*0.14);
+        break;
+      case "lt_saumure":
+        crown(5,2.7,1.14,0); pool(0,0,1.78,0.72); break;
+      case "lt_saignee":
+        for(i=-2;i<=2;i++) pool(i*1.35,Math.abs(i)*1.32,1.03,(2-Math.abs(i))*0.27);
+        break;
+      case "lt_hachoir":
+        for(i=-1;i<=1;i++) slash(a+i*0.98,0,9,1.08,(i+1)*0.38);
+        break;
+      case "lt_charcutier":
+        for(i=-2;i<=2;i++) slash(a+Math.PI/2,i*1.8,7,0.82,(i+2)*0.22);
+        break;
+      case "lt_grilleur":
+        pool(0,0,1.8,0); crown(4,3.1,1.35,0.48); pool(0,0,1.2,0.92); break;
+      case "lt_surgele":
+        for(i=-3;i<=3;i++) pool(i*1.25,(i%2)*0.83,0.95,Math.abs(i)*0.2);
+        break;
+      case "lt_desosseur":
+        for(i=0;i<3;i++) slash(a+i*2.0944,1.4,5.1,0.84,0);
+        pool(0,0,1.52,0.64); break;
+      case "lt_rotisseur":
+        crown(6,3,1,0); slash(a,0,12,1,0.48); slash(a+1.57,0,12,1,0.81); break;
+      case "lt_capitaine":
+        for(i=-1;i<=1;i++) {
+          slash(a+0.78,i*2.5,8,0.55,0);
+          slash(a-0.78,i*2.5,8,0.55,0.52);
+        }
+        break;
+      case "lt_saunier":
+        crown(4,2.1,0.94,0); pool(0,0,1.2,0.4); crown(4,3.7,1.14,0.8); break;
+      case "lt_equarrisseuse":
+        for(i=-2;i<=2;i++) {
+          pool(i*1.6,i*0.72,0.91,(i+2)*0.2);
+          if(i) pool(i*1.6,-i*0.72,0.91,(2-i)*0.2);
+        }
+        break;
+      case "lt_souffleur":
+        for(i=0;i<5;i++) slash(a+i*Math.PI/5,0,8,0.58,i*0.18);
+        break;
+      case "lt_tonneliere":
+        for(i=-1;i<=1;i++) {
+          pool(i*2,0,1.14,(i+1)*0.28);
+          pool(-i*2,2.75,1.14,(i+1)*0.28);
+        }
+        break;
+      case "lt_givrelame":
+        for(i=-1;i<=1;i++) slash(a+i*0.45,i*2.2,11,0.9,0);
+        slash(a+1.57,0,9,1.22,0.65); break;
+      case "lt_grandboucher":
+        slash(a,0,11,1.48,0); slash(a+1.57,0,11,1.48,0.29);
+        crown(4,3.2,1.15,0.57); pool(0,0,1.83,0.93); break;
+    }
+  }
   function arenaCast(e,x,y,a) {
-    var art=arenaArts[e.type], group={hit:false}, start=zones.length;
+    var signature=e.superBoss && lieutenantArts[e.skin];
+    var art=signature || arenaArts[e.type], group={hit:false,art:art}, start=zones.length;
     var rage=e.hp<e.maxHp*0.5, delay=e.miniBoss?1.18:rage?0.94:1.12;
     var dx=Math.cos(a),dy=Math.sin(a), i;
     function pool(u,v,r,lag) {
@@ -10622,7 +10716,13 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         y-Math.sin(angle)*length/2+Math.cos(angle)*offset,angle,length,width,delay,0,"déchaîne "+art[0]);
       zones[zones.length-1].t0+=lag*1000;
     }
-    switch(e.type) {
+    if(signature) {
+      lieutenantCast(e.skin,e.bph||1,a,pool,slash);
+      if(e.bph===2) pool(0,0,1.05,1.14);
+      if(e.bph===3) {
+        pool(0,-2.5,1.07,1.1); pool(0,2.5,1.07,1.1);
+      }
+    } else switch(e.type) {
       case "ogre":
         for(i=-2;i<=2;i++) pool(i*1.85,0,1.22,(i+2)*0.14);
         break;
@@ -10665,10 +10765,10 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     addFloat(x-0.5,y-1.6,art[0],art[1]); sfx("warn");
     e.mv=0; e.bcd=e.miniBoss?5.4:rage?2.65:3.25;
     if(e.miniBoss) e.stunT=delay;
-    else { e.bs="wind"; e.bt=delay+0.75; }
+    else { e.bs="wind"; e.bt=delay+(signature?1.16:0.75); }
   }
   function drawArenaZone(z,age) {
-    var art=arenaArts[z.e.type], col=art[1], tau=Math.PI*2;
+    var art=z.salvo.art, col=art[1], tau=Math.PI*2;
     var f=Math.min(1,age/z.delay), impact=z.done, fade=impact?Math.max(0,1-(gtime-z.tdone)/360):1;
     var circle=z.kind==="circle", r=(circle?z.r:z.w/2)*TILE, len=z.len*TILE;
     ctx.save(); ctx.translate(z.x*TILE,z.y*TILE);
@@ -10685,24 +10785,32 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if(circle) {
       ctx.arc(0,0,r*(impact?1-fade:1-f*0.9),0,tau);
       for(var i=0;i<art[2];i++) {
-        var a=i*tau/art[2]+(z.e.type==="spiderqueen"?0:f*0.65);
+        var a=i*tau/art[2]+(!art[3] && z.e.type==="spiderqueen"?0:f*0.65);
         var u=Math.cos(a)*r,v=Math.sin(a)*r;
         ctx.moveTo(u,v);
-        if(z.e.type==="lich" || z.e.type==="ogre") ctx.lineTo(u*0.55-v*0.19,v*0.55+u*0.19);
-        var inner=impact?0.06:z.e.type==="spiderqueen"?0.18:0.68;
+        if(art[3]==="saw" || art[3]==="frost" || art[3]==="salt" || art[3]==="fang") {
+          ctx.lineTo(u*0.56-v*0.26,v*0.56+u*0.26);
+          ctx.lineTo(u*0.34,v*0.34);
+        } else if(!art[3] && (z.e.type==="lich" || z.e.type==="ogre")) ctx.lineTo(u*0.55-v*0.19,v*0.55+u*0.19);
+        var inner=impact?0.06:!art[3] && z.e.type==="spiderqueen"?0.18:0.68;
         ctx.lineTo(u*inner,v*inner);
       }
     } else {
-      var type=z.e.type, j;
-      if(type==="spiderqueen") {
+      var type=art[3] || z.e.type, j;
+      if(type==="fork" || type==="grid" || type==="bone") {
+        for(j=(f*18)%12;j<len;j+=12) {
+          ctx.moveTo(j,-r); ctx.lineTo(j+3,0); ctx.lineTo(j,r);
+          if(type==="fork"){ ctx.moveTo(j+3,0); ctx.lineTo(j+8,0); }
+        }
+      } else if(type==="net" || type==="spiderqueen") {
         ctx.moveTo(0,0); ctx.lineTo(len,0);
         for(j=0;j<len;j+=12) {
           ctx.moveTo(j,-r); ctx.quadraticCurveTo(j+5,0,j,r);
         }
-      } else if(type==="cyclops") {
+      } else if(type==="bolt" || type==="cyclops") {
         ctx.moveTo(0,0);
         for(j=5;j<len;j+=5) ctx.lineTo(j,r*0.48*Math.sin(j*39+Math.floor(f*12)));
-      } else if(type==="grandboucher" || type==="werewolf") {
+      } else if(type==="blade" || type==="grandboucher" || type==="werewolf") {
         ctx.moveTo(0,r); ctx.quadraticCurveTo(len*0.52,-r,len,0);
         ctx.moveTo(0,0); ctx.lineTo(len,r*0.7);
       } else if(type==="crabking") {
@@ -10717,7 +10825,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       } else {
         for(j=(f*32)%16;j<len+6;j+=16) {
           ctx.moveTo(j-5,-r*0.65); ctx.lineTo(j,0); ctx.lineTo(j-5,r*0.65);
-          if(type==="pharaoh") { ctx.lineTo(j-10,0); ctx.closePath(); }
+          if(type==="pharaoh" || type==="glass" || type==="ice") { ctx.lineTo(j-10,0); ctx.closePath(); }
         }
       }
       ctx.moveTo(0,-r*f); ctx.lineTo(len,-r*f);
@@ -10854,7 +10962,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           }
           if(z.salvo) {
             var half=z.kind==="rect"?z.len*0.5:0;
-            burst(z.x-0.5+(half?half*Math.cos(z.ang):0),z.y-0.5+(half?half*Math.sin(z.ang):0),arenaArts[z.e.type][1],6,90);
+            burst(z.x-0.5+(half?half*Math.cos(z.ang):0),z.y-0.5+(half?half*Math.sin(z.ang):0),z.salvo.art[1],6,90);
             if(accent) shake(1.7,120);
           } else {
           burst(z.x - 0.5, z.y - 0.5, "#ffb070", 10, 70); shake(z.kind === "circle" && z.r > 1.5 ? 2.6 : 1.6, 200);
