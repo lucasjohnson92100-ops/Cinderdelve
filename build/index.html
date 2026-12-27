@@ -8469,6 +8469,366 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
     return COMBAT_ART.cycle(id, isPlayer, o.mv && !(o.stunT > 0) ? "walk" : "idle", t + (o.phase || 0) * 126, tool);
   }
 
+  // Gravure des braises. Même gravure pour la fiche, le terrain et le duel.
+  var EMBER = (function () {
+    var rows = [
+      ["cocotte","cochon","meuh","canard","lapin","mouton","cheval","oie","bouc"],
+      ["chien","dinde","ane","chat","paon","taureau","coq","pintade","lama"],
+      ["cavia","warrior","mage","rogue"],
+      ["slime","bat","skeleton","mushroom","ghost","archer","mimic","spider","goblin"],
+      ["wolf","cultist","golem","centaur","werewolf","lycan","minotaur","harpy","medusa"],
+      ["ogre","spiderqueen","toadking","dragon","lich","pharaoh","cyclops","crabking","grandboucher"],
+      ["lt_fermier","lt_maire","lt_fumaison","lt_saumure","lt_saignee","lt_hachoir","lt_charcutier","lt_grilleur","lt_surgele"],
+      ["lt_desosseur","lt_rotisseur","lt_capitaine","lt_saunier","lt_equarrisseuse","lt_souffleur","lt_tonneliere","lt_givrelame","lt_grandboucher"]
+    ];
+    var cell = Object.create(null), plates = Object.create(null);
+    var poses = new Map(), travel = new WeakMap(), tau = 2 * Math.PI;
+    var pending = new WeakMap();
+    rows.forEach(function (ids, sheet) {
+      ids.forEach(function (id, index) {
+        var cols=sheet===2 ? 2 : 3;
+        cell[id]={sheet:sheet, x:index%cols*320, y:Math.floor(index/cols)*320};
+      });
+    });
+    function load(kind, group) {
+      var key=kind+group, src=plates[key];
+      if(src)return src.naturalWidth && src.complete ? src : null;
+      src=plates[key]=new Image();
+      src.decoding="async";
+      src.onload=function(){
+        if(engravedSprites && kind==="base" && group<3)farmBtnKey="";
+      };
+      src.onerror=function(){src.failed=true;}; // Le dessin vectoriel reste disponible hors ligne.
+      src.src="img/gravure-"+key+".webp";
+      return null;
+    }
+    function start() {
+      if(engravedSprites)for(var j=0;j<3;j++)load("base",j);
+    }
+    function warm(id, rear) {
+      if(!engravedSprites || !cell[id])return;
+      var group=cell[id].sheet;
+      load("base",group); load("wind",group); load("act",group);
+      if(group<3 && rear){ load("back",group); load("dash",group); }
+    }
+    // Limiter les planches de combat à la carte en cours.
+    function stage(hero,types) {
+      var keep=new Set([cell[hero] && cell[hero].sheet]);
+      types.forEach(function(id){if(cell[id])keep.add(cell[id].sheet);});
+      Object.keys(plates).forEach(function(k){
+        var group=Number(k.slice(-1));
+        if(!keep.has(group) && (group>=3 || k.indexOf("base")!==0))delete plates[k];
+      });
+      warm(hero,true);
+      new Set(types).forEach(function(id){warm(id,false);});
+    }
+    function illustration(id,fallback) {
+      var art=engravedSprites && source(id,"base",320);
+      if(!art)return fallback;
+      return art.inkURL || (art.inkURL=art.toDataURL("image/webp",.94));
+    }
+    function panel(id) {
+      var art=engravedSprites && source(id,"act",320);
+      if(!art)return null;
+      if(art.panel)return art.panel;
+      var cv=mkCanvas(756,320), c=cv.getContext("2d");
+      var sun=c.createRadialGradient(171,170,28,171,170,390);
+      sun.addColorStop(0,"#ffdf84");sun.addColorStop(.33,"#e87c39");
+      sun.addColorStop(.57,"#7b2d26");sun.addColorStop(1,"#112333");
+      c.fillStyle=sun;c.fillRect(0,0,756,320);
+      c.save();c.translate(171,170);
+      for(var i=0;i<97;i++){
+        c.rotate(tau/97);c.fillStyle=i%3?"#130e245e":"#ffe49144";
+        c.beginPath();c.moveTo(64+(i*79)%150,0);c.lineTo(725,-2-i%7);
+        c.lineTo(740,12+i%14);c.closePath();c.fill();
+      }
+      c.restore();c.drawImage(art,-12,-30,393,393);
+      return art.panel=cv.toDataURL("image/jpeg",.92);
+    }
+    // Découper les poses à la demande et partager les plus récentes.
+    // Les poses récurrentes sont réutilisées entre les membres d'une horde.
+    var bytes=0, budget=20*1024*1024;
+    function remember(key,im) {
+      var cost=im.width*im.height*4;
+      while(bytes+cost>budget && poses.size){
+        var k=poses.keys().next().value, old=poses.get(k);
+        bytes-=old.width*old.height*4;
+        poses.delete(k);
+      }
+      bytes+=cost;im.emberKey=key;poses.set(key,im);
+      return im;
+    }
+    function cached(key) {
+      var im=poses.get(key);
+      if(im){poses.delete(key);poses.set(key,im);}
+      return im;
+    }
+    function source(id,kind,sz) {
+      var tile=cell[id]; if(!tile)return null;
+      var key=id+"/"+kind+"/"+sz, hit=cached(key);if(hit)return hit;
+      var sheet=load(kind,tile.sheet);if(!sheet)return null;
+      var im=mkCanvas(sz,sz), c=im.getContext("2d");
+      c.imageSmoothingQuality=sz<160?"medium":"high";
+      c.drawImage(sheet,tile.x,tile.y,320,320,0,0,sz,sz);
+      im.ember=true;
+      return remember(key,im);
+    }
+    function portrait(id) {
+      if(!engravedSprites || !cell[id])return null;
+      var key=id+"/face", face=cached(key);if(face)return face;
+      var art=source(id,"base",320); if(!art)return null;
+      var im=mkCanvas(192,192), c=im.getContext("2d");
+      var cx={paon:187,coq:184,chien:162,lama:170,chat:173,pintade:170,ane:182,dinde:179,lapin:160};
+      c.drawImage(art,(cx[id] || 160)-117,2,234,234,0,0,192,192);
+      return remember(key,im);
+    }
+    function refresh(cv,id,locked,paint) {
+      if(!engravedSprites||!cell[id])return;
+      var group=cell[id].sheet;
+      if(load("base",group))return;
+      var sheet=plates["base"+group], current=pending.get(cv);
+      if(sheet.failed || (current && current.sheet===sheet && current.id===id && current.locked===locked))return;
+      var want={id:id,locked:locked,sheet:sheet};pending.set(cv,want);
+      sheet.addEventListener("load",function(){
+        if(pending.get(cv)!==want)return;
+        pending.delete(cv);
+        if(engravedSprites && cv.isConnected){
+          if(paint)paint(source(id,"base",320));
+          else hpPortrait(cv,id,locked);
+        }
+      },{once:true});
+    }
+    // Hanches, séparation des pieds et cadence. Les points sont exprimés
+    // en centièmes de la case, après détourage et alignement sur la semelle.
+    var gait = {
+      cocotte:[86,50,1.56],cochon:[84,52,1.9],meuh:[83,51,2],canard:[82,50,1.48],
+      lapin:[86,50,1.62],mouton:[86,51,1.8],cheval:[83,50,2.1],oie:[84,49,1.74],bouc:[86,53,1.86],
+      chien:[84,49,1.68],dinde:[83,51,1.8],ane:[84,50,1.96],chat:[85,51,1.55],paon:[85,55,1.87],
+      taureau:[85,52,2.1],coq:[85,50,1.67],pintade:[84,50,1.56],lama:[87,48,1.88],cavia:[86,50,1.38],
+      warrior:[84,49,1.48],mage:[91,50,1.44],rogue:[83,50,1.48],
+      skeleton:[80,49,1.34],goblin:[85,46,1.16],archer:[84,49,1.4],cultist:[89,49,1.45],
+      golem:[84,52,1.68],minotaur:[82,50,1.69],werewolf:[86,48,1.52],lycan:[82,48,1.58],
+      ogre:[84,51,1.7],pharaoh:[86,51,1.64],cyclops:[86,48,1.77],grandboucher:[85,51,1.88],
+      lt_rotisseur:[89,51,1.64],lt_givrelame:[91,50,1.81],lt_saignee:[88,48,1.62],
+      lt_maire:[86,48,1.77],lt_capitaine:[86,49,1.78],lt_fermier:[84,52,1.7],
+      lt_souffleur:[89,51,1.53],lt_tonneliere:[86,51,1.66],lt_charcutier:[85,52,1.87]
+    };
+    var standard=[86,50,1.66];
+    var flight={bat:315,harpy:540,dragon:790,ghost:1280,lich:1570};
+    var crawlers={spider:1,spiderqueen:1,crabking:1,mushroom:1};
+    function part(c,im,x,y,w,h,ax,ay,theta,dx,dy) {
+      var scale=im.width*.01;
+      c.save();c.translate(ax+dx,ay+dy);c.rotate(theta);
+      c.drawImage(im,x*scale,y*scale,w*scale,h*scale,x-ax,y-ay,w,h);
+      c.restore();
+    }
+    function articulate(c,im,id,phase,walk,back) {
+      var cfg=gait[id]||standard, cut=cfg[0], split=cfg[1];
+      var beat=Math.sin(phase), stride=Math.cos(phase), rise=beat*beat, thick=cfg[2]>1.8;
+      var rest=walk ? 0 : (1+beat)*.56;
+      c.scale(c.canvas.width/100,c.canvas.height/100);
+      var unit=im.width/100;
+      // Séparer le battement des ailes et la prise des pinces du mouvement du tronc.
+      if(id==="bat" || id==="harpy" || id==="crabking") {
+        var bat=id==="bat", crab=id==="crabking";
+        var l=bat?31:crab?26:24, r=bat?80:crab?78:79;
+        var flap=beat+.15*Math.sin(phase*2);
+        var angle=flap*(bat? .49:crab? .105:.185);
+        var fold=1-Math.abs(flap)*(bat? .22:crab? .08:.09);
+        c.save();c.translate(l,0);c.transform(fold,angle,0,1,0,0);
+        c.drawImage(im,0,0,l*unit,im.height,-l,0,l,100);
+        c.restore();c.save();c.translate(r,0);c.transform(fold,-angle,0,1,0,0);
+        c.drawImage(im,r*unit,0,(100-r)*unit,im.height,0,0,100-r,100);
+        c.restore();
+        part(c,im,l-.5,0,r-l+1,100,0,0,0,0,0);
+      } else if(id==="dragon"){
+        // L'aile gauche pivote sur l'omoplate sans entraîner la queue.
+        function wing(){
+          c.moveTo(0,0);c.lineTo(45,0);c.lineTo(39,20);c.lineTo(44,49);
+          c.lineTo(20,57);c.lineTo(0,66);c.closePath();
+        }
+        c.save();c.beginPath();wing();c.clip();
+        part(c,im,0,0,50,68,39,45,.10*beat,0,0);c.restore();
+        c.save();c.beginPath();c.rect(0,0,100,100);wing();c.clip("evenodd");
+        c.drawImage(im,0,0,100,100);c.restore();
+      } else if(id==="mimic") {
+        part(c,im,0,42,100,58,0,0,0,0,0);
+        part(c,im,0,0,100,46,9,44,-.055*rise,0,-rise);
+      } else if(id==="slime" || id==="toadking" || id==="medusa" || id==="ghost" || id==="lich") {
+        // Le corps du crapaud se comprime à la réception, le ventre du slime s'étale.
+        var land=walk && (id==="slime"||id==="toadking");
+        var stretch=land? .10*(rise-.55):.022*beat;
+        c.translate(50,97);c.scale(1-stretch*.66,1+stretch);
+        c.drawImage(im,-50,-97,100,100);
+      } else {
+        var feet;
+        if(crawlers[id]){cut=id==="mushroom"?78:74; feet=[0,24,49,75,100];}
+        else if(id==="wolf"||id==="centaur"){cut=id==="wolf"?85:80;feet=[0,25,48,72,100];}
+        else feet=[0,split,100];
+        var lift=walk?(thick?1.8:2.45)*rise:rest;
+        var lean=walk?stride*.031:.008*stride;
+        var leg=97-cut;
+        // La hanche est commune au buste et aux appuis. Le genou avance
+        // au retour, la cheville et la semelle restent au sol pendant la poussée.
+        for(var j=0;j<feet.length-1;j++){
+          var lo=feet[j],hi=feet[j+1];
+          var a=phase+(j%2?Math.PI:0)+(j>1?(crawlers[id]?1.45:Math.PI*.79):0);
+          var swing=walk?Math.sin(a):0, toe=walk?Math.max(0,Math.cos(a)):0;
+          var dx=swing*Math.min(.39*leg,thick?3.5:4.7)*(back?-1:1);
+          var dy=-toe*Math.min(.36*leg,thick?3.4:4.6);
+          var knee=leg*.56, bend=toe*Math.min(1.3,leg*.14)*(back?-1:1);
+          var kx=dx*.55+bend, ky=knee+(dy+lift)*.52;
+          c.save();c.translate(0,cut-lift);
+          c.transform(1,0,kx/knee,ky/knee,0,0);
+          c.drawImage(im,lo*unit,cut*unit,(hi-lo)*unit,(knee+.5)*unit,lo,0,hi-lo,knee+.5);
+          c.restore();c.save();c.translate(kx,cut-lift+ky);
+          c.transform(1,0,(dx-kx)/(leg-knee),(leg+dy+lift-ky)/(leg-knee),0,0);
+          c.drawImage(im,lo*unit,(cut+knee)*unit,(hi-lo)*unit,(100-cut-knee)*unit,lo,0,hi-lo,100-cut-knee);
+          c.restore();
+        }
+        c.translate(0,cut-lift);c.transform(1,0,-lean,1,0,0);
+        c.drawImage(im,0,0,im.width,(cut+.55)*unit,0,-cut,100,cut+.55);
+      }
+    }
+    function art(id,kind,phase,sz,back) {
+      var set=back?(kind==="strike"?"dash":"back"):(kind==="strike"?"act":kind==="wind"?"wind":"base");
+      var moving=kind==="walk" || kind==="idle", walk=kind==="walk";
+      if(moving){
+        var n=sz>150?(walk?24:20):(walk?14:10);
+        var index=(Math.floor(phase*n)%n+n)%n;
+        var key=id+"/"+kind+"/"+set+"/"+index+"/"+sz, frame=cached(key);
+        if(frame)return frame;
+      }
+      var base=source(id,set,sz);
+      if(!base && back)base=source(id,"back",sz);
+      if(!base)return source(id,"base",sz);
+      if(!moving)return base;
+      var out=mkCanvas(sz,sz);out.ember=true;
+      articulate(out.getContext("2d"),base,id,index*tau/n,walk,back);
+      return remember(key,out);
+    }
+    function gaitOf(id,o,t,hero) {
+      var run=travel.get(o);
+      if(!run || run.id!==id){
+        run={id:id,x:o.vx,y:o.vy,t:t,step:hero?0:(o.phase||0)%1,move:0,back:false,kind:"idle",at:0};
+        travel.set(o,run);
+      }
+      var dt=Math.max(0,Math.min(t-run.t,80)), dx=o.vx-run.x,dy=o.vy-run.y;
+      run.t=t;run.x=o.vx;run.y=o.vy;
+      if(Math.abs(dx)>W/2)dx-=Math.sign(dx)*W;
+      if(Math.abs(dy)>H/2)dy-=Math.sign(dy)*H;
+      var distance=Math.hypot(dx,dy), animated=o.mv && !o.roll && !(o.stunT>0);
+      if(animated && distance>.0001 && distance<1.6){
+        var len=(gait[id]||standard)[2]*(hero?1:Math.max(.7,Math.min(1.7,o.scale||1)));
+        run.step=(run.step+distance/len)%1;
+        run.move=Math.min(1,run.move+dt/85);
+        if(hero){
+          var angle=(ISO?(dy+dx)*.707:dy)/distance;
+          if(angle<-.6)run.back=true;
+          else if(angle>-.24)run.back=false;
+        }
+      } else {
+        run.move=Math.max(0,run.move-dt/114);
+        if(animated && !Number.isFinite(distance)){run.move=1;run.step=(t/500)%1;}
+      }
+      return run;
+    }
+    // Les zones et leurs salves déclenchent le geste au moment de l'impact.
+    var impacts=new WeakMap(), preparations=new WeakMap();
+    function prepare(o,delay){preparations.set(o,gtime+delay*1000);}
+    function impact(o,t){impacts.set(o,t);}
+    function frame(name,o,t,hero){
+      var id=hero?(state.variant||state.cls):cell[o.skin]?o.skin:name;
+      var slot=cell[id];if(!slot)return null;
+      var run=gaitOf(id,o,t,hero);
+      var age=o.lunge?t-o.lunge.t0:Infinity, hit=o.hitT?t-o.hitT:Infinity;
+      var kind=run.move>.09?"walk":"idle", u=0;
+      var rest=(t/(1400+slot.x*.6+slot.y*.43)+(o.phase||0))%1;
+      var phase=flight[id]?((t/flight[id]+(o.phase||0))%1):kind==="walk"?run.step:rest;
+      var cast=hero?t-Math.max(o.castPoseT||-Infinity,state.survival?CAST.t0:-Infinity):Infinity;
+      var telegraph=!hero && (o.miniBoss || o.bs==="wind") ? (preparations.get(o)-gtime)/1000 : 0;
+      var released=hero?Infinity:t-(impacts.get(o)??-Infinity);
+      if(released>=0 && released<170){kind="strike";u=released/170;}
+      else if(hero && o.roll && t-o.roll.t0<280){kind="dodge";u=(t-o.roll.t0)/280;}
+      else if(!hero && (o.wind>0||o.bs==="wind"||o.chPhase==="wind"||telegraph>0||o.crouch>0)){
+        kind="wind";u=1-Math.min(1,Math.max(0,o.wind>0?o.wind/(o.windMax||.4):o.chPhase==="wind"?o.chT/.65:telegraph>0?telegraph:o.crouch>0?o.crouch/.4:o.bt||0));
+      }else if(!hero && (o.bs==="charge" || o.chPhase==="go" || o.burstT>0)){kind="strike";u=.55;}
+      else if(hero?t<o.flash:hit<150){kind="hurt";u=hero?Math.max(0,1-(o.flash-t)/150):hit/150;}
+      else if(cast>=0 && cast<440){kind=cast<160?"wind":cast<338?"strike":"recover";u=cast<160?cast/160:cast<338?(cast-160)/178:(cast-338)/102;}
+      else if(age>=0 && age<200){
+        var pre=hero?53:28;
+        kind=age<pre?"wind":age<151?"strike":"recover";
+        u=age<pre?age/pre:age<151?(age-pre)/(151-pre):(age-151)/49;
+      }else if(hero && o.guard){kind="wind";u=.57;}
+      run.kind=kind;run.at=u;run.phase=phase;
+      var rear=hero && run.back && state.survival;
+      // Pendant une riposte, le héros vise sa cible même en reculant.
+      run.facing=0;
+      if(hero && age>=0 && age<151 && Number.isFinite(o.lunge.dx) && Number.isFinite(o.lunge.dy)){
+        var fx=o.lunge.dx,fy=o.lunge.dy;
+        if(ISO){fx=o.lunge.dx-o.lunge.dy;fy=o.lunge.dx+o.lunge.dy;}
+        rear=state.survival && fy < -Math.abs(fx)*.74;
+        if(Math.abs(fx)>.12)run.facing=Math.sign(fx);
+      }
+      var sz=hero?192:(o.boss || o.miniBoss || o.survivalBoss || slot.sheet>4)?160:96;
+      var im=art(id,kind,phase,sz,rear);
+      if(!im)return null;
+      if(!hero && (o.vr || o.mt) && !(SP[id] && SP[id].noVariant)){
+        var tint=o.mt || VARS[o.vr];
+        if(tint){
+          var k=im.emberKey+"/tint/"+tint[0]+"/"+(o.vr||0), dyed=cached(k);
+          if(!dyed){
+            var v=mkCanvas(sz,sz),cx=v.getContext("2d");
+            cx.drawImage(im,0,0);cx.globalCompositeOperation="source-atop";
+            cx.fillStyle="hsla("+tint[0]+",84%,56%,"+(o.vr===3? .34:.17)+")";cx.fillRect(0,0,sz,sz);
+            v.ember=true;dyed=remember(k,v);
+          }
+          im=dyed;
+        }
+      }
+      return im;
+    }
+    // Une copie à la taille d'écran et son miroir, partagées par toute la vague.
+    function fitted(im,px,left){
+      px=Math.min(im.width,Math.max(8,px));
+      if(px===im.width && !left)return im;
+      var key=im.emberKey+"/fit/"+px+(left?"L":"R"), hit=cached(key);
+      if(hit)return hit;
+      var cv=mkCanvas(px,px), c=cv.getContext("2d");
+      if(left){c.translate(px,0);c.scale(-1,1);}
+      c.drawImage(im,0,0,px,px);
+      return remember(key,cv);
+    }
+    function motion(o,t,face,size) {
+      var m=travel.get(o), u=m.at, id=m.id, k=m.kind;
+      var tilt=0, drop=0, lift=0, reach=0;
+      if(k==="wind"){tilt=-.095*u;drop=-.055*u;reach=-.04*u;}
+      if(k==="strike"){tilt=.092*(1-u*u);reach=.075*(1-u*u);drop=.035*Math.sin(u*Math.PI);}
+      if(k==="recover"){tilt=.05*(1-u);drop=-.025*Math.sin(u*Math.PI);}
+      if(k==="hurt"){tilt=-.135*Math.sin(u*Math.PI);drop=-.105*Math.sin(u*Math.PI);}
+      if(k==="walk" && (id==="slime"||id==="toadking"))lift=.146*Math.pow(Math.sin(m.phase*tau),2);
+      if(flight[id])lift+=.085+.059*Math.sin(m.phase*tau+.4);
+      face=m.facing||face;
+      m.angle=face*tilt;m.scale=drop;m.bob=-lift*size;m.reach=face*reach*size;
+      return m;
+    }
+    function duel(id,kind,u,t,back) {
+      if(!cell[id])return null;
+      if(kind==="cast")kind=u<.41?"wind":u<.82?"strike":"idle";
+      if(kind==="parry")kind="wind";
+      if(kind==="follow" || kind==="recover")kind=u<.22?"strike":"idle";
+      var phase=(t/(flight[id] || (kind==="walk"?446:1920)))%1;
+      return art(id,kind,phase,320,back);
+    }
+    function reset(){
+      poses.clear();bytes=0;travel=new WeakMap();impacts=new WeakMap();preparations=new WeakMap();pending=new WeakMap();farmBtnKey="";
+      plates=Object.create(null);start();
+    }
+    start();
+    return {start:start,reset:reset,warm:warm,frame:frame,motion:motion,fitted:fitted,duel:duel,portrait:portrait,
+      stage:stage,illustration:illustration,panel:panel,impact:impact,prepare:prepare,refresh:refresh,full:function(id){return engravedSprites?source(id,"base",320):null;}};
+  })();
+
   var engravedEnemyCache = {};
   var engravedBitmaps = new WeakMap();
   function engraveBitmap(image) {
@@ -8498,6 +8858,10 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
     return (engravedEnemyCache[name] = sp);
   }
   function entImage(name, o, t, isPlayer) {
+    if (engravedSprites) {
+      var ink = EMBER.frame(name,o,t,isPlayer);
+      if(ink)return ink;
+    }
     if (fableSprites) {
       var fable = combatSprite(name, o, t, isPlayer);
       if (fable) return fable;
@@ -9166,7 +9530,7 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
       if (e.elite) { hitStop(60); shake(2, 140); edgeFlash("255,210,90", 0.3, 300); AFX.add("shock", e.vx, e.vy, 420, { R: 1.6, pal: AFX.PAL.cheval, rays: 10 }); }
     }
     { var kc = spriteAvg(e.type); burst(e.vx, e.vy, kc, e.boss ? 40 : e.elite ? 18 : 10, 105); puffFx(e.vx * TILE + 8, e.vy * TILE + 14, !!(e.elite || e.boss)); sparks.push({ x: e.vx * TILE + 8, y: e.vy * TILE + 8, t0: now(), col: kc, big: !!(e.elite || e.boss), rot: Math.random() * 6.28 }); }
-    corpses.push({ x: e.vx, y: e.vy, type: e.type, sc: e.scale || 1, face: e.face || 1, t0: now(), col: spriteAvg(e.type), big: !!(e.elite || e.boss), dir: Math.random() < 0.5 ? -1 : 1, img: entImage(e.type, e, now(), false) });
+    corpses.push({ x: e.vx, y: e.vy, type: e.type, sc: e.scale || 1, face: e.face || 1, t0: now(), col: spriteAvg(e.type), big: !!(e.elite || e.boss), dir: Math.random() < 0.5 ? -1 : 1, img: entImage(engravedSprites && e.skin && SP[e.skin] ? e.skin : e.type,e,now(),false) });
     var n = (state && state.survival) ? 0 : (e.boss ? 14 : 3 + Math.floor(Math.random() * 3));
     for (var i = 0; i < n; i++) {
       var a = Math.random() * 6.283, sp = 1.5 + Math.random() * 2.2;
@@ -10956,6 +11320,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     for(i=start;i<zones.length;i++) zones[i].salvo=group;
     addFloat(x-0.5,y-1.6,art[0],art[1]); sfx("warn");
     e.mv=0; e.bcd=e.miniBoss?5.4:rage?2.65:3.25;
+    if(engravedSprites)EMBER.prepare(e,delay);
     if(e.miniBoss) e.stunT=delay;
     else { e.bs="wind"; e.bt=delay+(signature?1.16:0.75); }
   }
@@ -11137,6 +11502,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if (z.e && !z.done && ((z.salvo && z.e.hp<=0) || enemies.indexOf(z.e)<0)) { zones.splice(i, 1); continue; }
       if (!z.done && age >= z.delay) {
         z.done = true; z.tdone = t;
+        if(engravedSprites && z.e && !z.noDmg && z.own!=="player")EMBER.impact(z.e,now());
         if (z.own === "player") {
           sfx("boom"); hitStop(60);
           SPV.add("boom", z.x - 0.5, z.y - 0.5, z.r * 1.15, 800); SPV.add("scorch", z.x - 0.5, z.y - 0.5, z.r, 2400); SPV.add("quake", z.x - 0.5, z.y - 0.5, z.r, 700);
@@ -12109,7 +12475,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var el = document.createElement("div"); el.id = "hsplash";
     var emb = ""; for (var k = 0; k < 22; k++) emb += '<i class="hs-ember" style="left:' + (Math.random() * 100).toFixed(1) + '%;animation-duration:' + (1.8 + Math.random() * 1.6).toFixed(2) + 's;animation-delay:' + (Math.random() * 1.6).toFixed(2) + 's;transform:scale(' + (0.5 + Math.random()).toFixed(2) + ')"></i>';
     el.innerHTML = '<div class="hs-glow"></div>' + emb + '<div class="hs-slash"></div><div class="hs-bar t"></div><div class="hs-bar b"></div><div class="hs-wrap shake"><div class="hs-fig"><canvas class="hs-fire"></canvas><img alt=""></div><div class="hs-txt"><div class="hs-pre"></div><div class="hs-name"></div><div class="hs-post">a sonné !</div><div class="hs-line"></div><div class="hs-cry"></div><div class="hs-map"></div></div></div>';
-    el.querySelector("img").src = HERO_ART["h_" + id];
+    el.querySelector("img").src = EMBER.illustration(id,HERO_ART["h_" + id]);
     el.querySelector(".hs-pre").textContent = "La vengeance " + de;
     el.querySelector(".hs-name").textContent = nm;
     var lw = Math.max.apply(null, nm.split(" ").map(function (w) { return w.length; })), port = innerHeight > innerWidth;
@@ -12154,7 +12520,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
      position de la bouche dans l'image (fractions) pour placer la bulle */
   var ULT_MOUTH = { cocotte: [0.215, 0.43], taureau: [0.27, 0.49], canard: [0.265, 0.45], cheval: [0.145, 0.39], oie: [0.235, 0.37], cochon: [0.19, 0.42], paon: [0.265, 0.37], chat: [0.19, 0.49], dinde: [0.315, 0.24], meuh: [0.24, 0.45], lapin: [0.19, 0.49], ane: [0.285, 0.49], bouc: [0.25, 0.51], pintade: [0.31, 0.34], coq: [0.28, 0.39], mouton: [0.24, 0.49], cavia: [0.235, 0.45], lama: [0.27, 0.39], chien: [0.24, 0.49, 0.25] };
   function ultPanel(id, name) {
-    var src = HERO_ART["u_" + id]; if (!src) return false;
+    var inkPanel=EMBER.panel(id), src = inkPanel || HERO_ART["u_" + id]; if (!src) return false;
     var old = document.getElementById("ultban"); if (old) old.remove();
     var el = document.createElement("div"); el.id = "ultban";
     el.innerHTML = '<div class="ub-frame"><img alt=""></div><div class="ub-bub"></div><div class="ub-name"></div>';
@@ -12165,7 +12531,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     /* en haut de l'écran par défaut ; en bas seulement si le héros est lui-même tout en haut de la carte (la bannière le cacherait) */
     try { var cr = canvas.getBoundingClientRect(), hy = cr.top + cr.height * ((p.vy * TILE + 8 - camY) / (view.rows * TILE)); if (hy < (el.clientHeight || window.innerHeight * 0.32) + 60) el.classList.add("bot"); } catch (err) {}
     function place() {
-      var bw = el.clientWidth, bh = el.clientHeight, iw = img.naturalWidth || 2.36, ih = img.naturalHeight || 1, mo = ULT_MOUTH[id] || [0.22, 0.42];
+      var bw = el.clientWidth, bh = el.clientHeight, iw = img.naturalWidth || 2.36, ih = img.naturalHeight || 1, mo = inkPanel ? [.3,.43] : ULT_MOUTH[id] || [0.22, 0.42];
       var sc = Math.max(bw / iw, bh / ih), dw = iw * sc, dh = ih * sc, px = Math.min(0.5, mo[0]), py = Math.max(0.1, Math.min(0.9, mo[2] != null ? mo[2] : mo[1])), ox = (bw - dw) * px, oy = (bh - dh) * py;
       img.style.objectPosition = (px * 100).toFixed(1) + "% " + (py * 100).toFixed(1) + "%";
       var mx = ox + mo[0] * dw, my = oy + mo[1] * dh, bub = el.querySelector(".ub-bub");
@@ -13002,7 +13368,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var old = document.getElementById("unlockfx"); if (old) old.remove();
       var el = document.createElement("div"); el.id = "unlockfx";
       el.innerHTML = '<div class="ul-card"><div class="ul-rays"></div><div class="ul-tag">Cage ouverte !</div><img alt=""><div class="ul-sub">Nouveau héros libéré</div><div class="ul-name"></div><div class="ul-cry"></div></div>';
-      el.querySelector("img").src = HERO_ART["h_" + id] || HERO_ART["p_" + id] || "";
+      el.querySelector("img").src = EMBER.illustration(id,HERO_ART["h_" + id] || HERO_ART["p_" + id] || "");
       el.querySelector(".ul-name").textContent = v.name;
       el.querySelector(".ul-cry").textContent = "« " + ((LORE.CRY && LORE.CRY[id]) || "Plus jamais au menu !") + " »";
       document.body.appendChild(el); sfx("levelup"); try { animalCry(id); } catch (e) {}
@@ -13041,8 +13407,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     h += '</div>';
     if (o.tip) h += '<div class="rc-tip">' + o.tip + '</div>';
     el.innerHTML = h;
-    var hi = el.querySelector(".rc-hero img"); hi.src = HERO_ART["p_" + id] || ""; el.querySelector(".rc-hero b").textContent = v.name;
-    el.querySelectorAll(".rc-freed img").forEach(function (im) { im.src = HERO_ART["p_" + im.dataset.id] || ""; });
+    var hi = el.querySelector(".rc-hero img"); hi.src = EMBER.illustration(id,HERO_ART["p_" + id] || ""); el.querySelector(".rc-hero b").textContent = v.name;
+    el.querySelectorAll(".rc-freed img").forEach(function (im) { im.src = EMBER.illustration(im.dataset.id,HERO_ART["p_" + im.dataset.id] || ""); });
     box.parentNode.insertBefore(el, box);
     setTimeout(function () { el.querySelectorAll("[data-w]").forEach(function (b) { b.style.width = b.dataset.w + "%"; }); }, 350);
     var targets = [o.waveN || 0, tsec, state.lvl || 1, state.kills || 0, o.gold || 0, score];
@@ -13069,7 +13435,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var old = document.getElementById("bossban"); if (old) old.remove();
     var el = document.createElement("div"); el.id = "bossban";
     el.innerHTML = '<div class="bb-frame"></div><div class="bb-fig"><img alt=""></div><div class="bb-txt"><div class="bb-sub"></div><div class="bb-name"></div><div class="bb-in"></div></div><div class="bb-bub"></div>';
-    el.querySelector("img").src = HERO_ART["l_" + lti.id] || LT.frames(state.survMapTheme)[0].toDataURL();
+    el.querySelector("img").src = EMBER.illustration("lt_"+lti.id,HERO_ART["l_" + lti.id]) || LT.frames(state.survMapTheme)[0].toDataURL();
     el.querySelector(".bb-sub").textContent = lti.big ? "Le maître de Cinderdelve" : "Lieutenant du Grand Boucher";
     var nm = el.querySelector(".bb-name"); nm.textContent = lti.name;
     var lw = Math.max.apply(null, lti.name.split(" ").map(function (w) { return w.length; })), port = innerHeight > innerWidth;
@@ -15604,6 +15970,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     state.survCurseSpd = curs.enrage ? 0.25 : 0; state.survCurseHp = curs.iron ? 0.4 : 0; state.survCurseAtk = curs.fury ? 0.25 : 0; state.survFamine = !!curs.famine;
     state.survThemeW = "normal"; state.survMiniDone = false; state.survRing = null; state.survBan = {}; state.survBanLeft = 3;
     state.survMapTheme = mapId != null ? mapId : 0;
+    if(engravedSprites)queueSurvivalAnimations();
     state.survDanger = Math.min(survDangerMax(), survDangerSel());
     state.survival = true; state.survT = 0; state.survDur = [90, 112, 150][{ easy: 0, normal: 1, hard: 2 }[k]]; state.survSpawnT = 2; state.survBossUp = false; state.survWin = false;
     mode = "play"; parts = []; floats = []; projs = []; rings = [];
@@ -16286,7 +16653,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       else { D.hero.x = -1.7; D.hero.z = 1.4; D.hero.h = 1.75 * 1.125; D.ogre.x = 1.55; D.ogre.z = 6.4; }
       if (D.shotN) { camT = shot(D.shotN); }
     }
-    function heroArt(v) { return FARM.big(v, 512, engravedSprites) || FARM.big("cocotte", 512, engravedSprites); }
+    function heroArt(v) { return EMBER.full(v) || FARM.big(v, 512, engravedSprites) || FARM.big("cocotte", 512, engravedSprites); }
     var HFC = {};
     function hf(name, i) {
       var poses = FARM.backPoses(D.v, name), index = i % poses.length;
@@ -16299,7 +16666,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     function setPose(n, ms) { var h = D.hero; h.pose = n; h.poseT = D.time; h.poseUntil = D.time + ms; }
     function start(e) {
       if (D || !e) return;
-      var v = (state && state.variant) || "cocotte";
+      var v = (state && (state.variant || (engravedSprites && state.cls))) || "cocotte";
       var snap = null;
       try { var r0 = canvas.getBoundingClientRect(), sc = mkCanvas(canvas.width, canvas.height); sc.getContext("2d").drawImage(canvas, 0, 0); snap = { c: sc, r: r0 }; } catch (err) { snap = null; }
       mode = "duel"; haltInput();
@@ -16313,14 +16680,16 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         tH: 0, tO: 0.42, spdH: 1, spdO: cfg.spd * (e.superBoss ? 1.1 : 1), ogreTurns: 0, heroTurns: 0, tapAt: -9999, tapUsed: -9999, jumpAt: -9999, lockUntil: 0, jumpLock: 0, combo: null, lastMove: "",
         hero: { x: 0, z: 0, ox: 0, oy: 0, oz: 0, rot: 0, sq: 1, sx: 1, a: 1, fl: 0, flc: 0, h: 2.2, foot: 0.975, im: null, front: hfront, pose: "idle", poseUntil: 0, poseT: 0, dash: 0, w: null, r: null, rim: null, trail: [] },
         ogre: { x: 0, z: 0, ox: 0, oy: 0, oz: 0, fy: 0, pa: 0, sh: 0, rot: 0, sq: 1, a: 1, fl: 0, flc: 0, h: cfg.h * (e.superBoss ? 1.1 : 1), foot: 0.945, trail: [] },
-        name: (SURV_VARIANTS[v] && SURV_VARIANTS[v].name) || "Héros", col: duelCol(v),
+        name: (SURV_VARIANTS[v] && SURV_VARIANTS[v].name) || (CLASSES[v] && CLASSES[v].name) || "Héros", col: duelCol(v),
         skill: (FARM_POWERS[v] && FARM_POWERS[v].name) || "Pouvoir", ult: (ULTS[v] && ULTS[v].name) || "Déchaînement",
         snap: snap, shards: null, t0: performance.now(), petals: [], tufts: [], bars: 1, port: null
       };
       cv = document.createElement("canvas"); cv.id = "duelcv"; D.vt = mid != null ? "grandboucher" : e.type; document.body.appendChild(cv); x = cv.getContext("2d");
       layout();
-      cam = shot("intro"); camT = shot("intro"); D.shotN = "intro"; ogreArt();
-      seedScene(); buildUI(); buildShards(); D.fq = []; if(!fableSprites) { hf("idle",0); ["idle1", "idle2", "idle3", "wind0", "strike0", "follow0", "parry0", "hurt0", "dodge0", "jump0", "cast0", "walk0", "walk1", "walk2", "walk3", "walk4", "walk5"].forEach(function (k) { D.fq.push([k.replace(/\d$/, ""), +k.slice(-1)]); }); }
+      cam = shot("intro"); camT = shot("intro"); D.shotN = "intro";
+      if(engravedSprites){EMBER.warm(v,true);EMBER.warm(inkBossId());}
+      else ogreArt();
+      seedScene(); buildUI(); buildShards(); D.fq = []; if(!fableSprites && !engravedSprites) { hf("idle",0); ["idle1", "idle2", "idle3", "wind0", "strike0", "follow0", "parry0", "hurt0", "dodge0", "jump0", "cast0", "walk0", "walk1", "walk2", "walk3", "walk4", "walk5"].forEach(function (k) { D.fq.push([k.replace(/\d$/, ""), +k.slice(-1)]); }); }
       cv.addEventListener("pointerdown", onDown); cv.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
       window.addEventListener("keydown", onKey, true); window.addEventListener("resize", layout);
       try { setTrack("boss"); } catch (err) {}
@@ -17152,11 +17521,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       if(line.length>limit)line.pop();
     }
     function billboard(a, im, rim, wht, red, trail) {
-      var isB = a === D.ogre, px = a.x + a.ox, pz = a.z + a.oz, fy = isB ? a.fy : 0, P = proj(px, a.oy + fy, pz), hp = isB ? a.h * P.k : a.h * P.k / 0.86, wp = hp * im.width / im.height, ft = isB ? a.foot : a.foot;
+      var isB = a === D.ogre, px = a.x + a.ox, pz = a.z + a.oz, fy = isB ? a.fy : 0, P = proj(px, a.oy + fy, pz), hp = isB ? a.h * P.k : a.h * P.k / 0.86, wp = hp * im.width / im.height, ft = im.ember ? 310/320 : a.foot;
       shadow(px, pz, isB ? D.cfg.sw : 0.7, a.oy + fy);
       duelCharge(a,P,hp,isB);
       function put(img, alpha, ox, oy, sc) {
-        x.save(); x.globalAlpha = alpha; x.translate(P.x + (ox || 0), P.y + (oy || 0)); x.rotate(a.rot); x.scale((2 - a.sq) * (sc || 1) * (a.sx == null ? 1 : a.sx), a.sq * (sc || 1)); x.transform(1, 0, a.sh || 0, 1, 0, 0);
+        x.save(); x.globalAlpha = alpha; x.translate(P.x + (ox || 0), P.y + (oy || 0)); x.rotate(a.rot); if(isB && im.ember)x.scale(-1,1); x.scale((2 - a.sq) * (sc || 1) * (a.sx == null ? 1 : a.sx), a.sq * (sc || 1)); x.transform(1, 0, a.sh || 0, 1, 0, 0);
         x.drawImage(img, -wp / 2, -hp * ft, wp, hp); x.restore();
       }
       if(trail)for(var j=trail.length-1;j>=0;j--){
@@ -17198,8 +17567,31 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       }
       return o.paintedFrames[index];
     }
+    function inkBossId(){
+      return D.mid!=null ? "lt_"+LT.info(D.mid).id : D.cfg.art;
+    }
     function drawOgre() {
       var o = D.ogre;
+      if(engravedSprites){
+        if(D.over && D.won && o.a<.02)return;
+        var gesture=D.gest||{wind:.6,strike:-1.6};
+        var pulling=Math.abs(o.pa-gesture.wind)<Math.abs(o.pa-gesture.strike);
+        var stance=(D.broken||o.fl>.35)?"hurt":Math.abs(o.pa)>.16?(pulling?"wind":"strike"):(o.ox||o.oy)?"walk":"idle";
+        if(o.releases && stance!=="hurt"){
+          for(var j=0;j<o.releases.length;j++){
+            var left=o.releases[j]-D.time;
+            if(left < -150)continue;
+            if(left<42)stance="strike";
+            else if(left<370)stance="wind";
+            break;
+          }
+        }
+        var ink=EMBER.duel(inkBossId(),stance,0,D.time,false);
+        if(ink){
+          billboard(o,ink,null,function(){return silOf(ink,"#ffe9c9");},null,null);
+          return;
+        }
+      }
       if (fableSprites && !(D.over && D.won && o.a < 0.02)) {
         var id = D.mid != null ? "lt_" + LT.info(D.mid).id : D.cfg.art;
         var q = o.pa, art;
@@ -17230,6 +17622,19 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     function drawHero() {
       var h = D.hero, sq0 = h.sq; h.sq = sq0 + Math.sin(D.time / 520) * 0.01;
+      if(engravedSprites){
+        var active=D.time<h.poseUntil, tracks=active?h.pose:D.time<h.dash?"walk":"idle";
+        var progress=active?(D.time-h.poseT)/Math.max(1,h.poseUntil-h.poseT):0;
+        var ink=EMBER.duel(D.v,tracks,progress,D.time,!h.turned);
+        if(!ink && CLASSES[D.v]){
+          billboard(h,h.front,null,null,null,h.trail);
+          h.sq=sq0;return;
+        }
+        if(ink){
+          billboard(h,ink,null,function(){return silOf(ink,"#fff3cf");},function(){return silOf(ink,"#ff3030");},h.trail);
+          h.sq=sq0;return;
+        }
+      }
       if (fableSprites) {
         var tool = state.baseWeapon || FARM.weaponOf(D.v), current = h.pose === "follow" ? "recover" : h.pose;
         var art = null;
@@ -17392,8 +17797,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     function diamond(cx0, cy0, r, on) { x.beginPath(); x.moveTo(cx0, cy0 - r); x.lineTo(cx0 + r * 0.72, cy0); x.lineTo(cx0, cy0 + r); x.lineTo(cx0 - r * 0.72, cy0); x.closePath(); x.fillStyle = on ? "#ffd86a" : "rgba(20,14,24,0.8)"; x.fill(); x.strokeStyle = on ? "#fff3c0" : "rgba(240,228,200,0.4)"; x.lineWidth = 1; x.stroke(); }
     function portrait(who, cx0, cy0, r, big) {
       x.save(); x.beginPath(); x.arc(cx0, cy0, r, 0, 6.283); x.closePath(); x.fillStyle = who === "h" ? "#2a1e2a" : "#2a1414"; x.fill(); x.clip();
-      if (who === "h") { var pi = FARM.portrait(D.v); if (pi) x.drawImage(pi, cx0 - r * 1.1, cy0 - r * 1.05, r * 2.2, r * 2.2); }
-      else { var oi = (fableSprites && D.ogre.paintedFrames && D.ogre.paintedFrames[0]) || ogreArt().f[0], os = Math.min(oi.width, oi.height * 0.56); x.drawImage(oi, (oi.width - os) / 2, oi.height * 0.02, os, os, cx0 - r * 1.1, cy0 - r * 1.1, r * 2.2, r * 2.2); }
+      if (who === "h") { var pi = (engravedSprites && CLASSES[D.v]) ? (EMBER.portrait(D.v)||D.hero.front) : FARM.portrait(D.v); if (pi) x.drawImage(pi, cx0 - r * 1.1, cy0 - r * 1.05, r * 2.2, r * 2.2); }
+      else { var oi = (engravedSprites && EMBER.full(inkBossId())) || (fableSprites && D.ogre.paintedFrames && D.ogre.paintedFrames[0]) || ogreArt().f[0], os = Math.min(oi.width, oi.height * 0.56); x.drawImage(oi, (oi.width - os) / 2, oi.height * 0.02, os, os, cx0 - r * 1.1, cy0 - r * 1.1, r * 2.2, r * 2.2); }
       x.restore();
       x.strokeStyle = big ? "#ffe9a8" : who === "h" ? "rgba(" + D.col + ",0.8)" : "rgba(255,90,70,0.8)"; x.lineWidth = big ? 3 : 1.5; x.beginPath(); x.arc(cx0, cy0, r, 0, 6.283); x.stroke();
     }
@@ -17728,6 +18133,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     hudPrev = {}; banners = []; orbs = []; corpses = []; lvlBeam = null; levelPopupAt = 0; freezeUntil = 0; slowUntil = 0;
     state = freshState(k, cls);
     if (pendingAnimal && SURV_VARIANTS[pendingAnimal]) { state.variant = pendingAnimal; if (HERO.setAnimal) HERO.setAnimal(cls, FARM.frames(pendingAnimal)); }
+    EMBER.warm(state.variant||state.cls,true);
     pendingAnimal = null;
     kit = kit || lastKit || KIT_DEF[cls || "warrior"];
     if (!weaponOk(cls || "warrior", kit.weapon)) kit = { weapon: KIT_DEF[cls || "warrior"].weapon, spell: kit.spell };
@@ -18854,7 +19260,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (scene === "revive") {
       var stage = document.createElement("div"), portrait = new Image();
       stage.className = "shrine";
-      portrait.src = HERO_ART["h_" + state.variant] || HERO_ART.h_cocotte;
+      portrait.src=EMBER.illustration(state.variant,HERO_ART["h_" + state.variant] || HERO_ART.h_cocotte);
       portrait.alt = (SURV_VARIANTS[state.variant] || SURV_VARIANTS.cocotte).name;
       stage.appendChild(portrait);
       overlay.querySelector(".box").prepend(stage);
@@ -19083,6 +19489,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     loadBest();
     hudPrev = {}; banners = []; orbs = []; corpses = []; lvlBeam = null; levelPopupAt = 0; freezeUntil = 0; slowUntil = 0;
     state = s.state;
+    if(engravedSprites && s.mode!=="shop")queueSurvivalAnimations();
     var vinfo = state.variant && SURV_VARIANTS[state.variant], baseCls = vinfo ? vinfo.base : (state.cls || "warrior");
     if (HERO.setVariant) HERO.setVariant(baseCls, null);
     survSyncWeapon();
@@ -19143,6 +19550,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     loadBest();
     state = s.state; g = s.g; seen = s.seen; stairs = s.stairs; items = s.items;
     state.cls = state.cls || "warrior";
+    EMBER.warm(state.variant||state.cls,true);
     if (HERO.setAnimal) ["warrior", "mage", "rogue"].forEach(function (c) { HERO.setAnimal(c, null); });
     survSyncWeapon();
     if (state.variant && SURV_VARIANTS[state.variant] && HERO.setAnimal) HERO.setAnimal(state.cls, FARM.frames(state.variant));
@@ -19295,10 +19703,12 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     return (HPFADE[key] = c);
   }
   function hpPortrait(cv, id, locked) {
-    var him = typeof ARTX !== "undefined" && ARTX.get("p_" + id);
+    var him = EMBER.portrait(id);
+    if(!him && engravedSprites)EMBER.refresh(cv,id,locked);
+    if(!engravedSprites)him=typeof ARTX!=="undefined" && ARTX.get("p_"+id);
     if (him && him.width) {
       var x2 = cv.getContext("2d"), W3 = cv.width, cy = W3 * 0.55, r = W3 * 0.4, ac2 = locked ? "#2a2238" : FARM.accent(id);
-      var fig = hpFaded(locked ? silh(him, "#120c1c") : him, id + (locked ? "L" : ""));
+      var fig = hpFaded(locked ? silh(him, "#120c1c") : him, (engravedSprites?"ink/":"")+id+(locked?"L":""));
       x2.clearRect(0, 0, W3, W3);
       var gb2 = x2.createRadialGradient(W3 / 2, cy - r * 0.5, 2, W3 / 2, cy, r * 1.1); gb2.addColorStop(0, FARM.lite(ac2, 0.5)); gb2.addColorStop(0.6, ac2); gb2.addColorStop(1, "#0a0408");
       x2.fillStyle = gb2; x2.beginPath(); x2.arc(W3 / 2, cy, r, 0, 6.2832); x2.fill();
@@ -19316,6 +19726,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   function hpIcon(cv, key) { var x = cv.getContext("2d"); x.clearRect(0, 0, cv.width, cv.height); var sp = SP[key]; if (sp) x.drawImage(sp.ph || sp.h, 0, 0, cv.width, cv.height); }
   function showClassPick() {
+    EMBER.start();
     mode = "intro"; pendingAnimal = null;
     if (HERO.setVariant) ["warrior", "mage", "rogue"].forEach(function (c) { HERO.setVariant(c, null); });
     if (HERO.setAnimal) ["warrior", "mage", "rogue"].forEach(function (c) { HERO.setAnimal(c, null); });
@@ -19339,6 +19750,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     grid.scrollTop = 0;
   }
   function openHeroDetail(id, surv) {
+    EMBER.warm(id,true);
     var v = SURV_VARIANTS[id], el = document.getElementById("hpick"), big = document.getElementById("hp-big"), u = ULTS[id];
     document.getElementById("hp-name").textContent = v.name;
     document.getElementById("hp-tag").textContent = HERO_TAG[id] + (surv ? "" : " · " + CLASSES[v.base].name);
@@ -19351,7 +19763,21 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     document.getElementById("hp-ult").innerHTML = surv ? "<b>Ultime ⚡ · " + u.name + "</b><br>" + u.desc : "<b>Bonus en Mode Survie</b><br>Pouvoir et ultime uniques";
     var htr = document.getElementById("hp-trait"), HTd = HERO_TRAITS[id]; htr.style.display = surv && HTd ? "" : "none"; if (surv && HTd) htr.innerHTML = "<b>Trait · " + HTd.name + "</b><br>" + HTd.desc + "<br><small>Arme de départ : " + SURV_WEAPONS[HTd.w].name + "</small>";
     if (hpAnim) { clearInterval(hpAnim); hpAnim = null; }
-    if (FARM.portrait) hpPortrait(big, id, false);
+    if (engravedSprites) {
+      var pose=0, ctxCard=big.getContext("2d");
+      function showInkPose(){
+        if(!el.classList.contains("show") || !engravedSprites){
+          clearInterval(hpAnim);hpAnim=null;return;
+        }
+        var t=performance.now(), age=(pose++ % 88);
+        var action=age<56?"idle":age<63?"wind":age<70?"strike":"idle";
+        var frame=EMBER.duel(id,action,0,t,false);
+        if(!frame){hpPortrait(big,id,false);return;}
+        ctxCard.clearRect(0,0,big.width,big.height);
+        ctxCard.drawImage(frame,0,0,big.width,big.height);
+      }
+      hpAnim=setInterval(showInkPose,60);showInkPose();
+    } else if (FARM.portrait) hpPortrait(big, id, false);
     else { var fr2 = FARM.frames(id), k = 0, x = big.getContext("2d"); var frame = function () { x.clearRect(0, 0, 192, 192); x.drawImage(fr2[[0, 1, 0, 2][k++ % 4]], 0, 0, 192, 192); }; frame(); hpAnim = setInterval(frame, 180); }
     document.getElementById("hp-go").onclick = function () {
       if (hpAnim) { clearInterval(hpAnim); hpAnim = null; } el.classList.remove("show", "det");
@@ -19544,6 +19970,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (isPlayer && state && state.survDeadT0 && now() - state.survDeadT0 > 220) return;
     var sp = SP[name], sc = (o.scale || 1) * (isPlayer && state && HERO.customBase[state.cls] ? 1.4 : (isPlayer && isFarmHero() ? 1.3 : 1));
     if (fableSprites) sc *= isPlayer && nocturneRun() ? 1.78 : (!isPlayer && !o.boss && !o.miniBoss ? 1.32 : 1.21);
+    if (engravedSprites) sc *= isPlayer ? (state.survival?1.57:1.28) : (o.survivalBoss||o.miniBoss||o.boss?1.23:1.31);
     var castingScale = isPlayer && state && state.survival ? castScale() : 1;
     if (isPlayer && state && state.survival) sc *= 1.25 * castingScale;
     var dw = 16 * sc;
@@ -19562,7 +19989,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (farmA || fableSprites) bob = 0;
     var lite = false;
     if (!isPlayer && entLod > 0 && !o.survivalBoss && !o.boss && !o.miniBoss && !o.elite && !o.kami && !ISO) { var dm0 = Math.abs(o.vx - p.vx) + Math.abs(o.vy - p.vy); lite = entLod >= 3 || dm0 > (entLod >= 2 ? 2.4 : 3.6); }
-    var mo = (!fableSprites && !isPlayer && !lite && ENEMY_MOTION[name] && !(o.stunT > 0)) ? ENEMY_MOTION[name](t, o.phase || 0, !!o.mv, o) : null;
+    var mo = (!engravedSprites && !fableSprites && !isPlayer && !lite && ENEMY_MOTION[name] && !(o.stunT > 0)) ? ENEMY_MOTION[name](t, o.phase || 0, !!o.mv, o) : null;
     if (mo && !fableSprites) bob = mo.bob;
     if (!isPlayer && o.hitT && t - o.hitT < 150) { var hk0 = 1 - (t - o.hitT) / 150; px += (o.hdx || 0) * 2.4 * hk0; py += (o.hdy || 0) * 1.5 * hk0; }
     var bornK = (!isPlayer && o.born) ? Math.max(0, Math.min(1, (t - o.born) / 340)) : 1;
@@ -19583,6 +20010,19 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     var sx0 = px + 8, sy0 = py + 14.5, sw = 6.8 * sc;
     var img = entImage(name, o, t, isPlayer);
+    var print = engravedSprites && img.ember;
+    var inkMove=print && EMBER.motion(o,t,(ISO?o._iface:o.face)<0?-1:1,dw);
+    if(print){
+      bob=sy0-(py+16)+dw*(10/320)+inkMove.bob;
+      sw=dw*(isPlayer? .29:.31);
+      px+=inkMove.reach;
+      if(isPlayer){
+        ctx.save();ctx.globalAlpha*=.28;
+        ctx.drawImage(GX.soft("61,226,211",1),sx0-dw*.82,sy0-dw*.88,dw*1.64,dw*1.22);
+        ctx.restore();
+        ctx.drawImage(GX.shadow(),sx0-sw*.78,sy0-sw*.17,sw*1.56,sw*.34);
+      }
+    }
     if (isPlayer && nocturneRun()) heroCircle(ctx,sx0,sy0,t);
     if (isPlayer && nocturneRun() && img.footLine !== undefined) {
       // La plante du pied et le noyau sombre partagent la même ordonnée.
@@ -19597,8 +20037,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     } else if (!lite || entLod === 1) {
       ctx.drawImage(GX.shadow(), sx0 - sw, sy0 - sw * 0.34, sw * 2, sw * 0.68);
     }
-    if (t < o.flash && (!farmA || Math.floor(t / 42) % 2 === 0) && !fableSprites) img = silOf(img, isPlayer ? "#ff2d3d" : "#ffffff");
-    else if (!isPlayer && o.wind > 0 && Math.floor(t / 90) % 2 === 0 && !fableSprites) img = silOf(img, "#ffffff");
+    if (t < o.flash && (!farmA || Math.floor(t / 42) % 2 === 0) && !fableSprites && !print) img = silOf(img, isPlayer ? "#ff2d3d" : "#ffffff");
+    else if (!isPlayer && o.wind > 0 && Math.floor(t / 90) % 2 === 0 && !fableSprites && !print) img = silOf(img, "#ffffff");
     // Réaction visuelle autour des pieds, sans modifier la position de collision.
     var reaction = !isPlayer && waveReactions.get(o);
     if (reaction && reaction.owner === p && inHeroWave()) {
@@ -19624,7 +20064,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var rk = (t - o.roll.t0) / 280, sgn = (o.roll.dx + o.roll.dy) >= 0 ? 1 : -1;
       var tuck = Math.sin(rk * Math.PI), ur = dw / 64;
       ctx.save(); ctx.translate(px + 8, py + 16 - dw * 0.46 + tuck * 1.5);
-      if (fableSprites) { ctx.translate(0,-4*tuck); ctx.rotate(sgn*.24*Math.sin(rk*6.283)); }
+      if (fableSprites || print) { ctx.imageSmoothingEnabled=true;ctx.translate(0,-4*tuck); ctx.rotate(sgn*.24*Math.sin(rk*6.283)); }
       else ctx.rotate(sgn * (farmA ? 0.54 * tuck : rk * Math.PI * 2));
       ctx.scale((ISO ? o._iface : o.face) < 0 ? -1 : 1, 1);
       if (img._pad) {
@@ -19667,27 +20107,38 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           if(o.ghost || name==="bat" || name==="harpy")bob-=1.3+1.3*breathing;
         }
       }
+      if(print){
+        sq=inkMove.scale;rot=inkMove.angle;wsq=0;hitx=0;fcs=inkMove.facing||fcs;
+      }
       /* grosse horde : les monstres éloignés et calmes sont copiés tels quels (sans rotation ni déformation), beaucoup plus rapide */
-      if (!isPlayer && !ISO && GFX !== "toon" && bornK >= 1 && !(o.wind > 0) && !(lk >= 0 && lk < 1) && !(o.hitT && t - o.hitT < 150) && (lite || (hordeN > 45 && Math.abs(o.vx - p.vx) + Math.abs(o.vy - p.vy) > 3.2))) {
+      if (!isPlayer && !ISO && (print ? (inkMove.kind==="idle" || inkMove.kind==="walk") && t>= (o.flash||0) : GFX !== "toon") && bornK >= 1 && !(o.wind > 0) && !(lk >= 0 && lk < 1) && !(o.hitT && t - o.hitT < 150) && (lite || (hordeN > 45 && Math.abs(o.vx - p.vx) + Math.abs(o.vy - p.vy) > 3.2))) {
         var lq = lite ? 0.85 : 1; /* image plus petite = moins de travail pour le téléphone */
-        var fim = fitImg(img, Math.max(8, Math.round(dw * scaleK * lq)), fcs < 0), fdx = Math.round((px + 8 + hitx - dw / 2) * scaleK) / scaleK, fdy = Math.round((py + 16 + bob - dw) * scaleK) / scaleK;
+        var fim = print ? EMBER.fitted(img,Math.round(dw*scaleK),fcs<0) : fitImg(img, Math.max(8, Math.round(dw * scaleK * lq)), fcs < 0), fdx = Math.round((px + 8 + hitx - dw / 2) * scaleK) / scaleK, fdy = Math.round((py + 16 + bob - dw) * scaleK) / scaleK;
         ctx.drawImage(fim, fdx, fdy, dw, dw);
       } else {
-      var camM0 = !isPlayer || fableSprites ? null : ((ISO && ISO_BASEM) ? ISO_BASEM : ctx.getTransform());
-      ctx.save(); if (fableSprites) ctx.imageSmoothingEnabled=true; ctx.translate(px + 8 + hitx, py + 16 + bob); ctx.rotate(rot);
+      var camM0 = !isPlayer || fableSprites || print ? null : ((ISO && ISO_BASEM) ? ISO_BASEM : ctx.getTransform());
+      ctx.save(); if (fableSprites || print) ctx.imageSmoothingEnabled=true; ctx.translate(px + 8 + hitx, py + 16 + bob); ctx.rotate(rot);
       ctx.scale(fcs * (1 - sq * 0.6) * (1 + 0.16 * wsq), (1 + sq) * (1 - 0.12 * wsq));
       if (bornK < 1) { var sb = bornK < 0.7 ? 0.25 + bornK / 0.7 * 0.9 : 1.15 - (bornK - 0.7) / 0.3 * 0.15; ctx.scale(sb, sb); ctx.globalAlpha = Math.min(ctx.globalAlpha, 0.35 + 0.65 * bornK); }
       if (img && img._pad) { var pdq = img._pad, uq = dw / 64, wq = (64 + pdq[0] + pdq[2]) * uq, hq = (64 + pdq[1] + pdq[3]) * uq; ctx.drawImage(GFX === "toon" ? img : fitImg(img, Math.round(wq * scaleK)), -dw / 2 - pdq[0] * uq, -dw - pdq[1] * uq, wq, hq); }
       else {
         // Une seule texture par pose pendant le zoom du pouvoir.
         var fittedWidth = Math.round(dw * scaleK / castingScale);
-        ctx.drawImage(GFX === "toon" ? img : fitImg(img, fittedWidth), -dw / 2, -dw, dw, dw);
+        ctx.drawImage(print || GFX === "toon" ? img : fitImg(img, fittedWidth), -dw / 2, -dw, dw, dw);
+        if(print && t<o.flash){
+          ctx.globalAlpha*=Math.min(.6,(o.flash-t)/160);
+          ctx.drawImage(silOf(img,isPlayer?"#ff5b39":"#fff2c6"),-dw/2,-dw,dw,dw);
+        }
+        if(print && !isPlayer && (o.wind>0 || o.bs==="wind" || o.chPhase==="wind")){
+          ctx.globalAlpha*=.18+.16*Math.sin(t*.031);
+          ctx.drawImage(silOf(img,"#ff9145"),-dw/2,-dw,dw,dw);
+        }
       }
-      if (isPlayer && !fableSprites && GFX !== "toon" && state && state.cls && !state.survival && !HERO.customBase[state.cls]) drawWeaponArm(o, t, lk, (o.mv ? -0.5 : 0), camM0);
+      if (isPlayer && !fableSprites && !print && GFX !== "toon" && state && state.cls && !state.survival && !HERO.customBase[state.cls]) drawWeaponArm(o, t, lk, (o.mv ? -0.5 : 0), camM0);
       ctx.restore();
       }
     }
-    if (isPlayer && !fableSprites && GFX === "toon" && state && !state.survival && state.equip && state.equip.weapon && !(o.roll && t - o.roll.t0 < 280)) {
+    if (isPlayer && !fableSprites && !print && GFX === "toon" && state && !state.survival && state.equip && state.equip.weapon && !(o.roll && t - o.roll.t0 < 280)) {
       var wsp = SP[state.equip.weapon.icon], wat = o.lunge ? (t - o.lunge.t0) / 220 : 2, wsw = wat < 1 ? Math.sin(wat * Math.PI) * 1.7 : 0, wsd = o.face < 0 ? -1 : 1;
       if (wsp) { ctx.save(); ctx.translate(px + 8 + wsd * 6.5, py + 13 + bob); ctx.scale(wsd, 1); ctx.rotate(-0.2 + wsw); ctx.drawImage(wsp.h, -2, -11, 13, 13); ctx.restore(); }
     }
@@ -21713,12 +22164,12 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         ctx.globalAlpha = 0.4 * (1 - ta / 260);
         var afterimage = trail[i];
         var streakTool = state.baseWeapon || state.equip && state.equip.weapon && state.equip.weapon.icon;
-        var tsp = fableSprites
+        var tsp = engravedSprites && EMBER.full(state.variant||state.cls) || (fableSprites
           ? COMBAT_ART.pose(state.variant || state.cls, true, "dodge", afterimage.pose, streakTool)
-          : SP[avatar].h;
-        var size = fableSprites ? (nocturneRun()?39:24) : 16, correction = (size - 16) / 2;
+          : SP[avatar].h);
+        var size = engravedSprites?(state.survival?41:22):fableSprites ? (nocturneRun()?39:24) : 16, correction = (size - 16) / 2;
         ctx.save(); ctx.translate(Math.round(afterimage.x * TILE) + 8, Math.round(afterimage.y * TILE) + 16);
-        if (fableSprites && afterimage.face < 0) ctx.scale(-1, 1);
+        if ((fableSprites || engravedSprites) && afterimage.face < 0) ctx.scale(-1, 1);
         ctx.drawImage(tsp, -8 - correction, -size, size, size); ctx.restore();
       }
       ctx.globalAlpha = 1;
@@ -22570,7 +23021,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     function sprite(x, name, cx, baseY, size, sq, rot, flip) {
       if (GFX !== "toon") size = Math.max(32, Math.round(size / 32) * 32);
       x.save(); x.translate(cx, baseY); x.rotate(rot || 0); x.scale((flip ? -1 : 1) * (1 - (sq || 0) * 0.5), 1 + (sq || 0));
-      x.drawImage(SP[name].h, -size / 2, -size, size, size); x.restore();
+      var actor=name==="hero"?"warrior":name==="hero_mage"?"mage":name==="hero_rogue"?"rogue":name;
+      x.drawImage(EMBER.full(actor)||SP[name].h, -size / 2, -size, size, size); x.restore();
     }
     function archPath(x, cx, baseY, aw, ah) {
       x.beginPath(); x.moveTo(cx - aw / 2, baseY); x.lineTo(cx - aw / 2, baseY - ah + aw / 2); x.arc(cx, baseY - ah + aw / 2, aw / 2, Math.PI, 0); x.lineTo(cx + aw / 2, baseY); x.closePath();
@@ -22909,13 +23361,17 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var lieutenant = LT.info(state.survMapTheme || 0);
     if (lieutenant) types.push("lt_" + lieutenant.id);
     /* Préparer au plus une espèce par image pendant la boutique. */
+    if(engravedSprites){
+      EMBER.stage(state.variant||state.cls,types);
+      survivalAnimationQueue=[];return;
+    }
     survivalAnimationQueue = Array.from(new Set(types)).filter(function (name) {
       var sp = SP[name];
       return sp && sp.vf && sp.vf.length >= 3 && !sp.pf && !sp.animationBuildFailed;
     });
   }
   var _vecPortrait = FARM.portrait;
-  FARM.portrait = function (id) { return ARTX.get("p_" + id) || _vecPortrait(id); };
+  FARM.portrait = function (id) { return EMBER.portrait(id) || ARTX.get("p_" + id) || _vecPortrait(id); };
   /* ================= ÉCRAN TITRE : l'escouade en ombres chinoises devant la ferme en feu ================= */
   (function titleArt() {
     var ts = document.getElementById("tap-start"), cv = document.getElementById("ts-cv"); if (!ts || !cv) return;
@@ -23210,12 +23666,22 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         document.getElementById("cx-close").onclick = function () { el.classList.remove("show"); };
       }
       function entry(cv, title, txt, locked) { var d = document.createElement("div"); d.className = "ce" + (locked ? " lk" : ""); d.appendChild(cv); var s = document.createElement("div"); s.innerHTML = "<b></b><small></small>"; s.querySelector("b").textContent = title; s.querySelector("small").textContent = txt; d.appendChild(s); return d; }
-      function img(src, locked) { var c = mkCanvas(104, 104), y = c.getContext("2d"); if (src) y.drawImage(locked ? silh(src, "#120c1c") : src, 0, 0, 104, 104); return c; }
+      function img(src, locked, id) {
+        var c=mkCanvas(104,104), y=c.getContext("2d");
+        function paint(im){
+          if(!im)return;
+          y.clearRect(0,0,104,104);
+          y.drawImage(locked ? silh(im,"#120c1c") : im,0,0,104,104);
+        }
+        paint(src);
+        if(id && engravedSprites && !(src && src.ember))EMBER.refresh(c,id,locked,paint);
+        return c;
+      }
       function fill(t) {
         el.querySelectorAll("#cx-tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.t === t); });
         var L = document.getElementById("cx-list"); L.innerHTML = "";
         if (t === "a") { var fr = survFreed(); FARM_ORDER.forEach(function (id) { var free = fr.indexOf(id) >= 0, c = mkCanvas(104, 104); if (typeof hpPortrait === "function") hpPortrait(c, id, !free); var en = entry(c, free ? SURV_VARIANTS[id].name : "???", free ? BIO[id] : "Prisonnier. À libérer en Mode Survie.", !free); if (free) { en.style.cursor = "pointer"; en.onclick = function () { heroCard(id); }; } L.appendChild(en); }); }
-        if (t === "e") { var seen = store("donjon-seen"); Object.keys(FOE).forEach(function (k) { var ok = seen.indexOf(k) >= 0, f = MON.frames(k); L.appendChild(entry(img(f && f[0], !ok), ok && NAMES[k] ? NAMES[k][1].replace(/^(le|la|l')\s?/i, function (m) { return m.charAt(0).toUpperCase() + m.slice(1); }) : "???", ok ? FOE[k] : "Pas encore affronté.", !ok)); }); }
+        if (t === "e") { var seen = store("donjon-seen"); Object.keys(FOE).forEach(function (k) { var ok = seen.indexOf(k) >= 0, f = EMBER.full(k) || (MON.frames(k)||[])[0]; L.appendChild(entry(img(f, !ok, k), ok && NAMES[k] ? NAMES[k][1].replace(/^(le|la|l')\s?/i, function (m) { return m.charAt(0).toUpperCase() + m.slice(1); }) : "???", ok ? FOE[k] : "Pas encore affronté.", !ok)); }); }
         if (t === "s") { var ss0 = store("donjon-spells-seen"); SPELL_IDS.forEach(function (sid) { var S0 = SPELLS[sid]; if (!S0) return; var ok = ss0.indexOf(sid) >= 0, c = mkCanvas(1, 1); paintIcon(c, S0.icon); if (!ok) { var cc = mkCanvas(c.width, c.height); cc.getContext("2d").drawImage(silh(c, "#2a2034"), 0, 0); c = cc; }
             var ev = (typeof SURV_EVOS !== "undefined" && SURV_EVOS[sid]) ? " · Évolution : " + SURV_EVOS[sid].name + " (avec " + SURV_EVOS[sid].bonus + ")" : "", wv = ""; if (typeof SURV_WEVOS !== "undefined") Object.keys(SURV_WEVOS).forEach(function (w) { if (SURV_WEVOS[w].req === sid) wv = " · Fait évoluer : " + SURV_WEAPONS[w].name + " → " + SURV_WEVOS[w].name; });
             L.appendChild(entry(c, S0.name + (ok ? "" : " (pas encore appris)"), S0.desc + ev + wv, !ok)); }); }
@@ -23233,14 +23699,14 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           SURV_SYN.forEach(function (y) { var ok = yn.indexOf(y.id) >= 0, c = mkCanvas(1, 1); paintIcon(c, SURV_WEAPONS[y.w].icon); if (!ok) { var cc = mkCanvas(c.width, c.height); cc.getContext("2d").drawImage(silh(c, "#2a2034"), 0, 0); c = cc; } L.appendChild(entry(c, ok ? y.name : "???", SURV_WEAPONS[y.w].name + " + " + synTokName(y.n) + " : +" + Math.round(y.b * 100) + " % de dégâts", !ok)); });
         }
         if (t === "t") { var tg = titlesGot(); TITLES.forEach(function (T) { var ok = tg.indexOf(T.id) >= 0, c = mkCanvas(104, 104), y = c.getContext("2d"); if (SP.star) y.drawImage(ok ? SP.star.h : silh(SP.star.h, "#3a2a40"), 8, 8, 88, 88); L.appendChild(entry(c, ok ? T.n : "???", T.d, !ok)); }); }
-        if (t === "l") { var beat = store("donjon-lt-beaten"); SURV_MAPS.forEach(function (m) { var d = LT.info(m.id); if (!d) return; var ok = beat.indexOf(d.id) >= 0; L.appendChild(entry(img(ARTX.get("l_" + d.id) || LT.frames(m.id)[0], !ok), ok ? d.name : "??? · " + m.name, ok ? (LTLORE[d.id] || m.story) : "Chef du lieu « " + m.name + " ». Termine ses 5 vagues pour l'affronter.", !ok)); }); }
+        if (t === "l") { var beat = store("donjon-lt-beaten"); SURV_MAPS.forEach(function (m) { var d = LT.info(m.id); if (!d) return; var ok = beat.indexOf(d.id) >= 0; L.appendChild(entry(img(EMBER.full("lt_"+d.id) || ARTX.get("l_" + d.id) || LT.frames(m.id)[0], !ok, "lt_"+d.id), ok ? d.name : "??? · " + m.name, ok ? (LTLORE[d.id] || m.story) : "Chef du lieu « " + m.name + " ». Termine ses 5 vagues pour l'affronter.", !ok)); }); }
       }
       function heroCard(id) {
         var cd = document.getElementById("cx-card");
         if (!cd) { cd = document.createElement("div"); cd.id = "cx-card"; el.appendChild(cd); cd.onclick = function () { cd.classList.remove("show"); }; }
         var v = SURV_VARIANTS[id], pw = v.pw || {}, u = (typeof ULTS !== "undefined" && ULTS[id]) || {}, rr = typeof rankOf === "function" ? rankOf(id) : 0;
         cd.innerHTML = '<div class="cc-box"><img alt=""><div class="cc-t"><h3></h3><i></i><div class="cc-pw"></div><div class="cc-ult"></div><div class="cc-rk"></div><small style="opacity:.7">Touche pour fermer</small></div></div>';
-        cd.querySelector("img").src = HERO_ART["h_" + id] || "";
+        cd.querySelector("img").src=EMBER.illustration(id,HERO_ART["h_" + id] || "");
         cd.querySelector("h3").textContent = v.name;
         cd.querySelector("i").textContent = "« " + BIO[id] + " »";
         cd.querySelector(".cc-pw").innerHTML = "<b>Pouvoir · </b>"; cd.querySelector(".cc-pw").appendChild(document.createTextNode((pw.name || "") + " — " + (pw.desc || "")));
@@ -23461,6 +23927,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           characterStyle = ["classic", "fable", "engraved"][v];
           engravedSprites = characterStyle === "engraved";
           fableSprites = characterStyle === "fable";
+          EMBER.reset();
+          if(engravedSprites && state){
+            if(state.survival)queueSurvivalAnimations();
+            else EMBER.warm(state.variant||state.cls,true);
+          }
           document.body.classList.toggle("fable",fableSprites);
           try { localStorage.setItem(ENGRAVED_KEY, characterStyle); } catch (err) {}
         }
