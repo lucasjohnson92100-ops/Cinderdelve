@@ -1316,7 +1316,9 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
 #hpick #hp-back {width:min(100%,23em)}
 #ov[data-scene="maps"] #ov-btns {display:flex;flex-direction:column;min-height:0;flex:1;gap:.55em}
 #ov .places {grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr))}
+#ov .place > * {pointer-events:none}
 #ov .place {
+  touch-action:pan-y;
   display:grid;grid-template-columns:35% 1fr;align-items:stretch;min-height:6.4em;font:inherit;text-align:left;
   color:#fff6e2;padding:0;overflow:hidden;border:1px solid #957a51;border-radius:12px;cursor:pointer;background:#101e31;
 }
@@ -8523,9 +8525,11 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
       new Set(types).forEach(function(id){warm(id,false);});
     }
     function illustration(id,fallback) {
-      var art=engravedSprites && source(id,"base",320);
-      if(!art)return fallback;
-      return art.inkURL || (art.inkURL=art.toDataURL("image/webp",.94));
+      try {
+        var art=engravedSprites && source(id,"base",320);
+        if(!art)return fallback;
+        return art.inkURL || (art.inkURL=art.toDataURL("image/webp",.94));
+      } catch (err) { return fallback; } // Export du canvas interdit sur certains navigateurs.
     }
     function panel(id) {
       var art=engravedSprites && source(id,"act",320);
@@ -14894,7 +14898,15 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     { id: "fury", name: "Fureur", desc: "Monstres 25 % plus forts" },
     { id: "famine", name: "Famine", desc: "Plus aucune pomme" }
   ];
-  function survCurses() { try { return JSON.parse(localStorage.getItem("donjon-surv-curse") || "{}"); } catch (err) { return {}; } }
+  // Une valeur JSON valide peut aussi être null ou un tableau.
+  function survivalRecord(key) {
+    try {
+      var data = JSON.parse(localStorage.getItem(key));
+      if (data && typeof data === "object" && !Array.isArray(data)) return data;
+    } catch (err) {}
+    return {};
+  }
+  function survCurses() { return survivalRecord("donjon-surv-curse"); }
   function survCurseCount() { var c = survCurses(); return SURV_CURSES.filter(function (x) { return c[x.id]; }).length; }
   function showCurses() {
     mode = "intro";
@@ -14920,7 +14932,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   /* ---- progression permanente (Forge) ---- */
   function survBank() { try { return parseInt(localStorage.getItem("donjon-surv-bank") || "0", 10) || 0; } catch (err) { return 0; } }
   function survBankAdd(n) { try { localStorage.setItem("donjon-surv-bank", String(Math.max(0, survBank() + n))); } catch (err) {} }
-  function survUps() { try { return JSON.parse(localStorage.getItem("donjon-surv-up") || "{}"); } catch (err) { return {}; } }
+  function survUps() { return survivalRecord("donjon-surv-up"); }
   function metaLv(id) { return survUps()[id] || 0; }
   var SURV_UPS = [
     { id: "vit", name: "Vitalité", desc: "+3 PV de départ", icon: "pi_vit", max: 5, cost: 40 },
@@ -16317,17 +16329,43 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   function survMaxWave() { try { return parseInt(localStorage.getItem("donjon-surv-maxwave") || "0", 10); } catch (err) { return 0; } }
   function newSurvival(k, cls, variant, mapId) {
+    var oldRun = loadSave();
+    try {
+      prepareSurvival(k, cls, variant, mapId);
+    } catch (err) {
+      console.error("Lancement Survie", variant, mapId, err);
+      mode = "intro";
+      window.__hsUntil = freezeUntil = 0;
+      var splash = document.getElementById("hsplash");
+      if (splash) splash.remove();
+      document.body.classList.remove("surv");
+      showOverlay("Lancement interrompu", "Impossible de préparer le niveau. " + err.message, [
+        { label: "Réessayer", fn: function () { newSurvival(k, cls, variant, mapId); } },
+        { label: "Retour aux lieux", alt: true, fn: function () { showMapPick(cls, variant); } }
+      ]);
+      return;
+    }
+    // Ne remplacer la sauvegarde précédente qu’une fois le niveau prêt.
+    if (oldRun && oldRun.state) addSouls(soulsFor(oldRun.state), oldRun.state);
+    clearSave(); clearSurvSave();
+  }
+  function prepareSurvival(k, cls, variant, mapId) {
     KC.n = 0; KC.t = 0; KC.tier = 0; if (KC.el) KC.el.style.opacity = "0";
     window.__hsUntil = (variant && HERO_ART["h_" + variant]) ? now() + 3500 : 0;
-    if (window.__hsUntil) heroSplash(variant, mapId);   /* l'intro couvre l'écran avant même que la partie soit prête */
+    if (window.__hsUntil) {
+      try { heroSplash(variant, mapId); }
+      catch (err) {
+        console.warn("Introduction indisponible", err);
+        var splash = document.getElementById("hsplash");
+        if (splash) splash.remove();
+        window.__hsUntil = 0;
+      }
+    }
     if (MUSIC_MP3.boss) mp3Load("boss");
     tryFullscreen();
     diffKey = k;
     try { localStorage.setItem("donjon-diff", k); } catch (e) {}
     loadBest();
-    var oldRun = loadSave();
-    if (oldRun && oldRun.state) addSouls(soulsFor(oldRun.state), oldRun.state);
-    clearSave(); clearSurvSave();
     hudPrev = {}; banners = []; orbs = []; corpses = []; lvlBeam = null; levelPopupAt = 0; freezeUntil = 0; slowUntil = 0;
     var vinfo = variant && SURV_VARIANTS[variant];
     var baseCls = vinfo ? vinfo.base : cls;
@@ -16361,7 +16399,10 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     state.survCurseSpd = curs.enrage ? 0.25 : 0; state.survCurseHp = curs.iron ? 0.4 : 0; state.survCurseAtk = curs.fury ? 0.25 : 0; state.survFamine = !!curs.famine;
     state.survThemeW = "normal"; state.survMiniDone = false; state.survRing = null; state.survBan = {}; state.survBanLeft = 3;
     state.survMapTheme = mapId != null ? mapId : 0;
-    if(engravedSprites)queueSurvivalAnimations();
+    if (engravedSprites) {
+      try { queueSurvivalAnimations(); }
+      catch (err) { console.warn("Préchargement des animations indisponible", err); }
+    }
     state.survDanger = Math.min(survDangerMax(), survDangerSel());
     state.survival = true; state.survT = 0; state.survDur = [90, 112, 150][{ easy: 0, normal: 1, hard: 2 }[k]]; state.survSpawnT = 2; state.survBossUp = false; state.survWin = false;
     mode = "play"; parts = []; floats = []; projs = []; rings = [];
@@ -20094,8 +20135,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   function showMapPick(cls, variant) {
     mode = "intro";
-    var cleared = survCleared(), freed = survFreed(), tro = {};
-    try { tro = JSON.parse(localStorage.getItem("donjon-surv-trophy") || "{}"); } catch (err) {}
+    var cleared = survCleared(), freed = survFreed(), tro = survivalRecord("donjon-surv-trophy");
     var next = SURV_MAPS.findIndex(function (m,i) { return survMapUnlocked(i) && !cleared.includes(m.id); });
     showOverlay(
       "Choisis un lieu",
