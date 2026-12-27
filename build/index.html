@@ -8508,8 +8508,8 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
     function warm(id, rear) {
       if(!engravedSprites || !cell[id])return;
       var group=cell[id].sheet;
-      load("base",group); load("wind",group); load("act",group);
-      if(group<3 && rear){ load("back",group); load("dash",group); }
+      load("base",group); load("wind",group); load("act",group); load("run",group);
+      if(group<3 && rear){ load("back",group); load("dash",group); load("rear",group); }
     }
     // Limiter les planches de combat à la carte en cours.
     function stage(hero,types) {
@@ -8622,19 +8622,130 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
       c.drawImage(im,x*scale,y*scale,w*scale,h*scale,x-ax,y-ay,w,h);
       c.restore();
     }
+    // Points d'attache des pattes arrière et avant (x, y) de chaque nouvelle gravure.
+    // Les coupes s'arrêtent aux ourlets pour laisser le manteau devant les cuisses.
+    var joints={
+      cocotte:[38,80,62,78],cochon:[35,80,60,74],meuh:[38,80,61,76],
+      canard:[34,79,61,76],lapin:[33,79,63,76],mouton:[32,81,62,77],
+      cheval:[35,79,62,72],oie:[36,80,60,76],bouc:[34,80,65,77],
+      chien:[35,79,65,73],dinde:[37,80,63,78],ane:[35,79,63,75],
+      chat:[34,79,65,76],paon:[34,82,66,79],taureau:[36,79,63,75],
+      coq:[38,81,65,75],pintade:[35,80,63,76],lama:[36,81,65,77],
+      cavia:[32,80,63,72],warrior:[35,79,63,75],mage:[33,80,64,76],rogue:[34,76,64,71],
+      skeleton:[32,74,60,73],archer:[34,78,62,76],goblin:[30,73,58,72],
+      wolf:[34,70,60,78],cultist:[32,73,68,72],golem:[34,69,55,67],
+      centaur:[34,70,65,70],werewolf:[31,72,58,72],lycan:[31,73,60,71],
+      minotaur:[32,69,57,69],pharaoh:[35,74,64,71],ogre:[32,72,60,70],
+      cyclops:[32,70,60,70],grandboucher:[33,72,65,73],
+      lt_fermier:[36,70,57,67],lt_maire:[31,72,67,70],lt_fumaison:[38,74,65,71],
+      lt_saumure:[32,76,70,74],lt_saignee:[36,76,65,70],lt_hachoir:[31,73,64,69],
+      lt_charcutier:[33,77,64,71],lt_grilleur:[32,76,62,73],lt_surgele:[35,75,65,72],
+      lt_desosseur:[37,74,65,70],lt_rotisseur:[34,77,65,74],lt_capitaine:[34,74,65,70],
+      lt_saunier:[31,74,58,69],lt_equarrisseuse:[33,78,69,74],lt_souffleur:[30,77,63,71],
+      lt_tonneliere:[33,76,60,69],lt_givrelame:[37,77,68,71],lt_grandboucher:[35,77,67,71]
+    };
+    var reverseJoints={
+      cocotte:[38,79,60,72],cochon:[34,75,58,68],meuh:[36,76,62,70],
+      canard:[32,77,55,69],lapin:[34,77,61,68],mouton:[32,77,60,72],
+      cheval:[37,72,58,68],oie:[34,78,55,72],bouc:[34,76,62,72],
+      chien:[39,75,65,69],dinde:[35,76,63,71],ane:[34,75,62,68],
+      chat:[40,72,70,65],paon:[37,75,68,69],taureau:[40,72,62,67],
+      coq:[40,73,65,68],pintade:[35,73,65,68],lama:[37,75,68,70],
+      cavia:[32,72,59,64],warrior:[34,72,65,62],mage:[30,74,67,65],rogue:[36,68,66,61]
+    };
+    // Sur chaque gravure, suivre le vide entre la patte et le costume.
+    // Les contours et les semelles sont partagés par toutes les phases du cycle.
+    function soles(im,j){
+      if(im.soles)return im.soles;
+      var buf=mkCanvas(100,100), ctx=buf.getContext("2d",{willReadFrequently:true});
+      ctx.drawImage(im,0,0,100,100);
+      var rgba=ctx.getImageData(0,0,100,100).data, rig={body:new Path2D()};
+      rig.body.rect(0,0,100,100);
+      for(var i=0;i<2;i++){
+        var ax=j[2*i], ay=j[2*i+1], dir=i?1:-1, span=i?99-ax:ax;
+        var edge=[], mask=new Path2D(), overlap=new Path2D(), track=new Int8Array((span+1)*100);
+        var a=new Float32Array(100), b=new Float32Array(100);
+        a.fill(1e6);a[ay]=0;
+        // Chemin le moins opaque de la hanche vers le bord du dessin.
+        for(var d=1;d<=span;d++){
+          var x=ax+d*dir, best=Infinity, end=ay;
+          b.fill(1e6);
+          for(var y=ay-13;y<=Math.min(ay+12,94);y++){
+            var cost=Infinity;
+            for(var k=-2;k<=2;k++){
+              var score=a[y+k]+k*k*.55;
+              if(score<cost){cost=score;track[d*100+y]=k;}
+            }
+            var alpha=rgba[(y*100+x)*4+3];
+            b[y]=cost+.13*Math.abs(y-ay)+.055*alpha;
+            if(b[y]<best){best=b[y];end=y;}
+          }
+          var swap=a;a=b;b=swap;
+        }
+        mask.moveTo(ax,100);mask.lineTo(ax+dir*(span+1),100);
+        overlap.moveTo(ax,100);overlap.lineTo(ax+dir*(span+1),100);
+        for(d=span;d>=0;d--){
+          x=ax+dir*d;
+          mask.lineTo(x+(i?1:0),end+.5);
+          // La cuisse passe sous le vêtement, y compris au genou le plus haut.
+          overlap.lineTo(x+(i?1:0),end+.5-Math.max(0,5-d*.36));
+          for(y=99;y>end;y--)if(rgba[(y*100+x)*4+3]>100){
+            edge.push(x+.5-ax,y+1-ay);break;
+          }
+          end+=track[d*100+end];
+        }
+        mask.closePath();rig.body.addPath(mask);
+        overlap.lineTo(ax-dir*3,ay-3);overlap.lineTo(ax-dir*3,ay+5);
+        overlap.closePath();rig[i]={mask:overlap,edge:edge};
+      }
+      return im.soles=rig;
+    }
+    function runPose(c,im,id,phase,back,j) {
+      var mass=(gait[id]||standard)[2], heavy=mass>=1.8;
+      var bounds=soles(im,j), stride=Math.sin(phase), pass=stride*stride;
+      var flightTime=Math.pow(1-pass,2), lift=(heavy?2.8:4.7)*flightTime;
+      var roll=Math.sin(phase-.65)*(heavy ? .036 : .053);
+      var phase2=phase*2, settle=Math.sin(phase2-.7);
+      var hip=2+1.65*settle;
+      // Deux appuis par cycle. Le pied avant se rabat et prend le poids
+      // du corps, le pied arrière pousse avant de remonter sous le manteau.
+      c.translate(50,97-lift);c.scale(.93,.93);c.translate(-50,-97-hip);
+      function leg(i,angle,up) {
+        var ax=j[2*i],ay=j[2*i+1], edge=bounds[i].edge;
+        var sin=Math.sin(angle),cos=Math.cos(angle),depth=1;
+        for(var k=0;k<edge.length;k+=2)depth=Math.max(depth,edge[k]*sin+edge[k+1]*cos);
+        var target=98+hip-ay-up+Math.abs(angle)*1.5, bend=Math.max(.64,Math.min(1.39,target/depth));
+        c.save();c.translate(ax,ay-1-Math.abs(angle)*1.5);c.scale(1,bend);c.rotate(angle);
+        c.translate(-ax,-ay);c.clip(bounds[i].mask);
+        c.drawImage(im,0,0,100,100);
+        c.restore();
+      }
+      var fold=heavy ? .76 : .91;
+      leg(0,-fold*(.5-.5*Math.cos(phase2-.42)),back?6*Math.max(0,Math.sin(phase2)) : 5+3*Math.sin(phase2));
+      leg(1,fold*(.5-.5*Math.cos(phase2+.32)),(back?9:0)+6*Math.max(0,-Math.sin(phase2)));
+      c.translate(50,76);c.rotate(roll);c.translate(-50,-76);
+      // Le haut du corps garde un temps de retard sur le transfert de poids.
+      c.clip(bounds.body,"evenodd");
+      var neck=50, nod=.027*Math.sin(phase2-1.1);
+      part(c,im,0,0,100,neck+2,53,neck,nod,0,0);
+      part(c,im,0,neck,100,100-neck,0,0,0,0,0);
+    }
     function articulate(c,im,id,phase,walk,back) {
       var cfg=gait[id]||standard, cut=cfg[0], split=cfg[1];
       var beat=Math.sin(phase), stride=Math.cos(phase), rise=beat*beat, thick=cfg[2]>1.8;
-      var rest=walk ? 0 : (1+beat)*.56;
+      var rest=walk ? 0 : (1+beat)*1.12;
       c.scale(c.canvas.width/100,c.canvas.height/100);
       var unit=im.width/100;
+      var rig=back?reverseJoints[id]:joints[id];
+      if(walk && rig){runPose(c,im,id,phase,back,rig);return;}
       // Séparer le battement des ailes et la prise des pinces du mouvement du tronc.
       if(id==="bat" || id==="harpy" || id==="crabking") {
         var bat=id==="bat", crab=id==="crabking";
         var l=bat?31:crab?26:24, r=bat?80:crab?78:79;
         var flap=beat+.15*Math.sin(phase*2);
-        var angle=flap*(bat? .49:crab? .105:.185);
-        var fold=1-Math.abs(flap)*(bat? .22:crab? .08:.09);
+        var angle=flap*(bat? .61:crab? .19:.29);
+        if(walk && !crab)angle+=bat ? .24 : -.18;
+        var fold=1-Math.abs(flap)*(bat? .28:crab? .1:.16);
         c.save();c.translate(l,0);c.transform(fold,angle,0,1,0,0);
         c.drawImage(im,0,0,l*unit,im.height,-l,0,l,100);
         c.restore();c.save();c.translate(r,0);c.transform(fold,-angle,0,1,0,0);
@@ -8648,25 +8759,32 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
           c.lineTo(20,57);c.lineTo(0,66);c.closePath();
         }
         c.save();c.beginPath();wing();c.clip();
-        part(c,im,0,0,50,68,39,45,.10*beat,0,0);c.restore();
+        part(c,im,0,0,50,68,39,45,.15*beat,0,0);c.restore();
         c.save();c.beginPath();c.rect(0,0,100,100);wing();c.clip("evenodd");
         c.drawImage(im,0,0,100,100);c.restore();
       } else if(id==="mimic") {
+        c.translate(5,9.7);c.scale(.9,.9);
         part(c,im,0,42,100,58,0,0,0,0,0);
-        part(c,im,0,0,100,46,9,44,-.055*rise,0,-rise);
+        part(c,im,0,0,100,46,9,44,-.094*rise,0,-rise);
       } else if(id==="slime" || id==="toadking" || id==="medusa" || id==="ghost" || id==="lich") {
-        // Le corps du crapaud se comprime à la réception, le ventre du slime s'étale.
-        var land=walk && (id==="slime"||id==="toadking");
-        var stretch=land? .10*(rise-.55):.022*beat;
-        c.translate(50,97);c.scale(1-stretch*.66,1+stretch);
-        c.drawImage(im,-50,-97,100,100);
+        if(id==="ghost" || id==="lich" || id==="medusa"){
+          // Le voile et la queue suivent avec un décalage sur le buste.
+          var hinge=id==="medusa"?64:72, sway=id==="medusa" ? .091 : .066;
+          part(c,im,0,hinge-2,100,102-hinge,50,hinge,0,0,0);
+          part(c,im,0,0,100,hinge+2,50,hinge,sway*beat,0,-rise);
+        } else {
+          var stretch=walk? .16*(rise-.57):.046*beat;
+          c.translate(50,97);c.scale(1-stretch*.68,1+stretch);
+          c.drawImage(im,-50,-97,100,100);
+        }
       } else {
         var feet;
+        if(walk && id==="spiderqueen"){c.translate(2.5,0);c.scale(.95,1);}
         if(crawlers[id]){cut=id==="mushroom"?78:74; feet=[0,24,49,75,100];}
         else if(id==="wolf"||id==="centaur"){cut=id==="wolf"?85:80;feet=[0,25,48,72,100];}
         else feet=[0,split,100];
-        var lift=walk?(thick?1.8:2.45)*rise:rest;
-        var lean=walk?stride*.031:.008*stride;
+        var lift=walk?(thick?2.6:3.25)*rise:rest;
+        var lean=walk?stride*.046:(thick ? .019 : .027)*stride;
         var leg=97-cut;
         // La hanche est commune au buste et aux appuis. Le genou avance
         // au retour, la cheville et la semelle restent au sol pendant la poussée.
@@ -8674,8 +8792,8 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
           var lo=feet[j],hi=feet[j+1];
           var a=phase+(j%2?Math.PI:0)+(j>1?(crawlers[id]?1.45:Math.PI*.79):0);
           var swing=walk?Math.sin(a):0, toe=walk?Math.max(0,Math.cos(a)):0;
-          var dx=swing*Math.min(.39*leg,thick?3.5:4.7)*(back?-1:1);
-          var dy=-toe*Math.min(.36*leg,thick?3.4:4.6);
+          var dx=swing*Math.min(.49*leg,thick?4.8:6.4);
+          var dy=-toe*Math.min(.47*leg,thick?4.4:6.2);
           var knee=leg*.56, bend=toe*Math.min(1.3,leg*.14)*(back?-1:1);
           var kx=dx*.55+bend, ky=knee+(dy+lift)*.52;
           c.save();c.translate(0,cut-lift);
@@ -8687,21 +8805,30 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
           c.restore();
         }
         c.translate(0,cut-lift);c.transform(1,0,-lean,1,0,0);
-        c.drawImage(im,0,0,im.width,(cut+.55)*unit,0,-cut,100,cut+.55);
+        // Les pieds restent plantés. Les épaules et le regard ne s'inclinent
+        // pas au même moment pendant la respiration.
+        if(!walk && !crawlers[id] && id!=="wolf" && id!=="centaur"){
+          var neck=back?49:51;
+          c.translate(0,-cut);
+          part(c,im,0,neck,100,cut-neck+.7,0,0,0,0,0);
+          part(c,im,0,0,100,neck+2,53,neck,.033*Math.sin(phase-.82),0,0);
+        }else c.drawImage(im,0,0,im.width,(cut+.55)*unit,0,-cut,100,cut+.55);
       }
     }
     function art(id,kind,phase,sz,back) {
-      var set=back?(kind==="strike"?"dash":"back"):(kind==="strike"?"act":kind==="wind"?"wind":"base");
-      var moving=kind==="walk" || kind==="idle", walk=kind==="walk";
+      var walk=kind==="walk", moving=walk || kind==="idle";
+      var stride=walk || kind==="dodge" || kind==="jump";
+      var set=stride?(back?"rear":"run"):back?(kind==="strike"?"dash":"back"):
+        kind==="strike"?"act":kind==="wind"?"wind":"base";
       if(moving){
-        var n=sz>150?(walk?24:20):(walk?14:10);
-        var index=(Math.floor(phase*n)%n+n)%n;
+        var n=sz>200?(walk?24:20):sz>120?(walk?28:24):(walk?16:12);
+        var index=(Math.round(phase*n)%n+n)%n;
         var key=id+"/"+kind+"/"+set+"/"+index+"/"+sz, frame=cached(key);
         if(frame)return frame;
       }
       var base=source(id,set,sz);
-      if(!base && back)base=source(id,"back",sz);
-      if(!base)return source(id,"base",sz);
+      // Ne pas mémoriser une pose de secours pendant le chargement du pas.
+      if(!base)return (back && source(id,"back",sz)) || source(id,"base",sz);
       if(!moving)return base;
       var out=mkCanvas(sz,sz);out.ember=true;
       articulate(out.getContext("2d"),base,id,index*tau/n,walk,back);
@@ -8717,18 +8844,22 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
       run.t=t;run.x=o.vx;run.y=o.vy;
       if(Math.abs(dx)>W/2)dx-=Math.sign(dx)*W;
       if(Math.abs(dy)>H/2)dy-=Math.sign(dy)*H;
-      var distance=Math.hypot(dx,dy), animated=o.mv && !o.roll && !(o.stunT>0);
+      var distance=Math.hypot(dx,dy), animated=!o.roll && !(o.stunT>0) && (o.mv || (!hero && distance>.003 && !(o.hitT && t-o.hitT<150)));
+      if(!dt)return run;
       if(animated && distance>.0001 && distance<1.6){
         var len=(gait[id]||standard)[2]*(hero?1:Math.max(.7,Math.min(1.7,o.scale||1)));
-        run.step=(run.step+distance/len)%1;
-        run.move=Math.min(1,run.move+dt/85);
+        // Le rythme suit le trajet réel, sans emballer les jambes lors d'une ruée.
+        var cadence=Math.min(distance/len,dt*(hero ? .0035 : .003));
+        run.step=(run.step+cadence)%1;
+        run.move=Math.min(1,run.move+dt/65);
         if(hero){
           var angle=(ISO?(dy+dx)*.707:dy)/distance;
           if(angle<-.6)run.back=true;
           else if(angle>-.24)run.back=false;
         }
       } else {
-        run.move=Math.max(0,run.move-dt/114);
+        run.move=Math.max(0,run.move-dt/90);
+        if(run.move)run.step=(run.step+dt*.0012*run.move)%1;
         if(animated && !Number.isFinite(distance)){run.move=1;run.step=(t/500)%1;}
       }
       return run;
@@ -8742,8 +8873,8 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
       var slot=cell[id];if(!slot)return null;
       var run=gaitOf(id,o,t,hero);
       var age=o.lunge?t-o.lunge.t0:Infinity, hit=o.hitT?t-o.hitT:Infinity;
-      var kind=run.move>.09?"walk":"idle", u=0;
-      var rest=(t/(1400+slot.x*.6+slot.y*.43)+(o.phase||0))%1;
+      var kind=run.move>.18?"walk":"idle", u=0;
+      var rest=(t/(1180+slot.x*.46+slot.y*.31+((o.phase||0)%1)*210)+(o.phase||0))%1;
       var phase=flight[id]?((t/flight[id]+(o.phase||0))%1):kind==="walk"?run.step:rest;
       var cast=hero?t-Math.max(o.castPoseT||-Infinity,state.survival?CAST.t0:-Infinity):Infinity;
       var telegraph=!hero && (o.miniBoss || o.bs==="wind") ? (preparations.get(o)-gtime)/1000 : 0;
@@ -8770,7 +8901,7 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
         rear=state.survival && fy < -Math.abs(fx)*.74;
         if(Math.abs(fx)>.12)run.facing=Math.sign(fx);
       }
-      var sz=hero?192:(o.boss || o.miniBoss || o.survivalBoss || slot.sheet>4)?160:96;
+      var sz=(hero || o.boss || o.miniBoss || o.survivalBoss || slot.sheet>4)?160:80;
       var im=art(id,kind,phase,sz,rear);
       if(!im)return null;
       if(!hero && (o.vr || o.mt) && !(SP[id] && SP[id].noVariant)){
@@ -8802,12 +8933,31 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
     function motion(o,t,face,size) {
       var m=travel.get(o), u=m.at, id=m.id, k=m.kind;
       var tilt=0, drop=0, lift=0, reach=0;
-      if(k==="wind"){tilt=-.095*u;drop=-.055*u;reach=-.04*u;}
-      if(k==="strike"){tilt=.092*(1-u*u);reach=.075*(1-u*u);drop=.035*Math.sin(u*Math.PI);}
-      if(k==="recover"){tilt=.05*(1-u);drop=-.025*Math.sin(u*Math.PI);}
-      if(k==="hurt"){tilt=-.135*Math.sin(u*Math.PI);drop=-.105*Math.sin(u*Math.PI);}
-      if(k==="walk" && (id==="slime"||id==="toadking"))lift=.146*Math.pow(Math.sin(m.phase*tau),2);
-      if(flight[id])lift+=.085+.059*Math.sin(m.phase*tau+.4);
+      var wave=Math.sin(m.phase*tau), breath=Math.cos(m.phase*tau);
+      if(k==="idle"){
+        drop=.015*wave;
+        tilt=.013*breath;
+      }else if(k==="walk"){
+        if(id==="slime" || id==="toadking" || id==="mimic")lift=(id==="mimic" ? .093 : .178)*wave*wave;
+        else if(id==="wolf" || id==="centaur")lift=.052*breath*breath;
+        else if(id==="medusa")reach=.048*wave;
+        else if(!flight[id]){
+          tilt=.014*wave;
+          drop=.018*Math.sin(m.phase*tau*2);
+        }
+      }else if(k==="wind"){
+        var tension=u*u*(3-2*u);
+        tilt=-.146*tension+.012*wave;drop=-.085*tension;reach=-.055*tension;
+      }else if(k==="strike"){
+        var snap=1-u*u;
+        tilt=.142*snap;reach=.115*snap;drop=.055*Math.sin(u*Math.PI);
+      }else if(k==="recover"){
+        tilt=.045*(1-u);drop=-.055*Math.sin(u*Math.PI);
+      }else if(k==="hurt"){
+        var recoil=Math.sin(Math.sqrt(Math.max(0,u))*Math.PI);
+        tilt=-.17*recoil;drop=-.12*recoil;reach=-.05*recoil;
+      }
+      if(flight[id])lift+=.11+.081*Math.sin(m.phase*tau+.4);
       face=m.facing||face;
       m.angle=face*tilt;m.scale=drop;m.bob=-lift*size;m.reach=face*reach*size;
       return m;
@@ -8817,15 +8967,18 @@ body.surv.land .survtip {top:calc(48px + env(safe-area-inset-top,0px));font-size
       if(kind==="cast")kind=u<.41?"wind":u<.82?"strike":"idle";
       if(kind==="parry")kind="wind";
       if(kind==="follow" || kind==="recover")kind=u<.22?"strike":"idle";
-      var phase=(t/(flight[id] || (kind==="walk"?446:1920)))%1;
+      var cadence=kind==="walk"?446:1400+.42*cell[id].x+.33*cell[id].y;
+      var phase=(t/(flight[id] || cadence))%1;
       return art(id,kind,phase,320,back);
     }
+    // Taille en cases. La fiche du héros et son arme ne changent pas son gabarit.
+    function heroSize(){return state && state.survival ? 1.92 : 1.4;}
     function reset(){
       poses.clear();bytes=0;travel=new WeakMap();impacts=new WeakMap();preparations=new WeakMap();pending=new WeakMap();farmBtnKey="";
       plates=Object.create(null);start();
     }
     start();
-    return {start:start,reset:reset,warm:warm,frame:frame,motion:motion,fitted:fitted,duel:duel,portrait:portrait,
+    return {start:start,reset:reset,heroSize:heroSize,warm:warm,frame:frame,motion:motion,fitted:fitted,duel:duel,portrait:portrait,
       stage:stage,illustration:illustration,panel:panel,impact:impact,prepare:prepare,refresh:refresh,full:function(id){return engravedSprites?source(id,"base",320):null;}};
   })();
 
@@ -11572,6 +11725,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
   }
   function meleeResolve(e) {
     if (e.slamming) { e.slamming = false; return; }
+    if(engravedSprites)EMBER.impact(e,now());
     e.exposed = gtime + 700;
     if (Math.hypot(p.vx - e.vx, p.vy - e.vy) <= 0.85 + e.r) hurt(e, null, 0, "melee");
   }
@@ -16651,6 +16805,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       D.F0 = D.por ? Math.min(W*1.94,H*1.04) : H * 1.12;
       if (D.por) { D.hero.x = -0.7; D.hero.z = 1.2; D.hero.h = 1.45 * 1.125; D.ogre.x = 0.5; D.ogre.z = 7; }
       else { D.hero.x = -1.7; D.hero.z = 1.4; D.hero.h = 1.75 * 1.125; D.ogre.x = 1.55; D.ogre.z = 6.4; }
+      if (engravedSprites) {
+        D.F0 *= .92;
+        D.hero.h *= D.por ? .73 : .79;
+        if(D.por){D.hero.x=-.8;D.ogre.x=.62;}
+      }
       if (D.shotN) { camT = shot(D.shotN); }
     }
     function heroArt(v) { return EMBER.full(v) || FARM.big(v, 512, engravedSprites) || FARM.big("cocotte", 512, engravedSprites); }
@@ -17522,7 +17681,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     function billboard(a, im, rim, wht, red, trail) {
       var isB = a === D.ogre, px = a.x + a.ox, pz = a.z + a.oz, fy = isB ? a.fy : 0, P = proj(px, a.oy + fy, pz), hp = isB ? a.h * P.k : a.h * P.k / 0.86, wp = hp * im.width / im.height, ft = im.ember ? 310/320 : a.foot;
-      shadow(px, pz, isB ? D.cfg.sw : 0.7, a.oy + fy);
+      shadow(px, pz, isB ? D.cfg.sw : im.ember ? .53 : .7, a.oy + fy);
       duelCharge(a,P,hp,isB);
       function put(img, alpha, ox, oy, sc) {
         x.save(); x.globalAlpha = alpha; x.translate(P.x + (ox || 0), P.y + (oy || 0)); x.rotate(a.rot); if(isB && im.ember)x.scale(-1,1); x.scale((2 - a.sq) * (sc || 1) * (a.sx == null ? 1 : a.sx), a.sq * (sc || 1)); x.transform(1, 0, a.sh || 0, 1, 0, 0);
@@ -17570,6 +17729,32 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     function inkBossId(){
       return D.mid!=null ? "lt_"+LT.info(D.mid).id : D.cfg.art;
     }
+    // Le décalage d'attaque ne change ni les coordonnées du duel ni le timing des parades.
+    function inkStance(a,im,kind,u,trail) {
+      var boss=a===D.ogre, dir=boss?-1:1, rot=a.rot, sq=a.sq;
+      var t=Math.min(1,Math.max(0,u)), power=Math.sin(t*Math.PI);
+      if(kind==="cast"){
+        if(t<.41){kind="wind";t/=.41;}
+        else if(t<.82){kind="strike";t=(t-.41)/.41;}
+        else kind="idle";
+      }
+      if(kind==="wind" || kind==="parry"){
+        var tension=kind==="parry"?power:t*t*(3-2*t);
+        a.rot-=dir*.105*tension;a.sq-=.06*tension;
+      }else if(kind==="strike"){
+        a.rot+=dir*.116*(1-t*t);a.sq+=.04*Math.sin(t*Math.PI);
+      }else if(kind==="follow"){
+        a.rot+=dir*.042*(1-t);a.sq-=.048*power;
+      }else if(kind==="hurt"){
+        a.rot-=dir*.092*power;a.sq-=.055*power;
+      }else if(kind==="dodge" || kind==="jump"){
+        a.rot-=dir*.116*power;a.sq-=.08*power;
+      }else if(kind==="idle"){
+        a.rot+=dir*.016*Math.cos(D.time/(boss?314:248));a.sq+=.012*Math.sin(D.time/(boss?314:248));
+      }
+      billboard(a,im,null,function(){return silOf(im,boss?"#ffe9c9":"#fff3cf");},boss?null:function(){return silOf(im,"#ff3030");},trail);
+      a.rot=rot;a.sq=sq;
+    }
     function drawOgre() {
       var o = D.ogre;
       if(engravedSprites){
@@ -17577,18 +17762,19 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         var gesture=D.gest||{wind:.6,strike:-1.6};
         var pulling=Math.abs(o.pa-gesture.wind)<Math.abs(o.pa-gesture.strike);
         var stance=(D.broken||o.fl>.35)?"hurt":Math.abs(o.pa)>.16?(pulling?"wind":"strike"):(o.ox||o.oy)?"walk":"idle";
+        var progress=stance==="hurt"?1-o.fl:Math.abs(o.pa)/Math.max(.18,Math.abs(pulling?gesture.wind:gesture.strike));
         if(o.releases && stance!=="hurt"){
           for(var j=0;j<o.releases.length;j++){
             var left=o.releases[j]-D.time;
             if(left < -150)continue;
-            if(left<42)stance="strike";
-            else if(left<370)stance="wind";
+            if(left<42){stance="strike";progress=(42-left)/192;}
+            else if(left<370){stance="wind";progress=(370-left)/328;}
             break;
           }
         }
-        var ink=EMBER.duel(inkBossId(),stance,0,D.time,false);
+        var ink=EMBER.duel(inkBossId(),stance,progress,D.time,false);
         if(ink){
-          billboard(o,ink,null,function(){return silOf(ink,"#ffe9c9");},null,null);
+          inkStance(o,ink,stance,progress,null);
           return;
         }
       }
@@ -17631,7 +17817,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
           h.sq=sq0;return;
         }
         if(ink){
-          billboard(h,ink,null,function(){return silOf(ink,"#fff3cf");},function(){return silOf(ink,"#ff3030");},h.trail);
+          inkStance(h,ink,tracks,progress,h.trail);
           h.sq=sq0;return;
         }
       }
@@ -19764,19 +19950,19 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var htr = document.getElementById("hp-trait"), HTd = HERO_TRAITS[id]; htr.style.display = surv && HTd ? "" : "none"; if (surv && HTd) htr.innerHTML = "<b>Trait · " + HTd.name + "</b><br>" + HTd.desc + "<br><small>Arme de départ : " + SURV_WEAPONS[HTd.w].name + "</small>";
     if (hpAnim) { clearInterval(hpAnim); hpAnim = null; }
     if (engravedSprites) {
-      var pose=0, ctxCard=big.getContext("2d");
+      var startPose=performance.now(), ctxCard=big.getContext("2d");
       function showInkPose(){
         if(!el.classList.contains("show") || !engravedSprites){
           clearInterval(hpAnim);hpAnim=null;return;
         }
-        var t=performance.now(), age=(pose++ % 88);
-        var action=age<56?"idle":age<63?"wind":age<70?"strike":"idle";
-        var frame=EMBER.duel(id,action,0,t,false);
+        var t=performance.now(), age=(t-startPose)%5200;
+        var action=age<1900?"idle":age<3238?"walk":age<3578?"wind":age<3798?"strike":"idle";
+        var frame=EMBER.duel(id,action,0,t-startPose,false);
         if(!frame){hpPortrait(big,id,false);return;}
         ctxCard.clearRect(0,0,big.width,big.height);
         ctxCard.drawImage(frame,0,0,big.width,big.height);
       }
-      hpAnim=setInterval(showInkPose,60);showInkPose();
+      hpAnim=setInterval(showInkPose,1000/40);showInkPose();
     } else if (FARM.portrait) hpPortrait(big, id, false);
     else { var fr2 = FARM.frames(id), k = 0, x = big.getContext("2d"); var frame = function () { x.clearRect(0, 0, 192, 192); x.drawImage(fr2[[0, 1, 0, 2][k++ % 4]], 0, 0, 192, 192); }; frame(); hpAnim = setInterval(frame, 180); }
     document.getElementById("hp-go").onclick = function () {
@@ -19970,9 +20156,11 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (isPlayer && state && state.survDeadT0 && now() - state.survDeadT0 > 220) return;
     var sp = SP[name], sc = (o.scale || 1) * (isPlayer && state && HERO.customBase[state.cls] ? 1.4 : (isPlayer && isFarmHero() ? 1.3 : 1));
     if (fableSprites) sc *= isPlayer && nocturneRun() ? 1.78 : (!isPlayer && !o.boss && !o.miniBoss ? 1.32 : 1.21);
-    if (engravedSprites) sc *= isPlayer ? (state.survival?1.57:1.28) : (o.survivalBoss||o.miniBoss||o.boss?1.23:1.31);
     var castingScale = isPlayer && state && state.survival ? castScale() : 1;
-    if (isPlayer && state && state.survival) sc *= 1.25 * castingScale;
+    if (engravedSprites) {
+      if (isPlayer) sc = (o.scale || 1) * EMBER.heroSize() * (1 + (castingScale - 1) * .42);
+      else sc *= o.survivalBoss || o.miniBoss || o.boss ? 1.23 : 1.31;
+    } else if (isPlayer && state && state.survival) sc *= 1.25 * castingScale;
     var dw = 16 * sc;
     var lo = lungeOffset(o, t), lk = o.lunge ? (t - o.lunge.t0) / 200 : -1;
     if (ISO) lo = [(lo[0] - lo[1]) * 0.75, (lo[0] + lo[1]) * 0.375];
@@ -20014,7 +20202,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var inkMove=print && EMBER.motion(o,t,(ISO?o._iface:o.face)<0?-1:1,dw);
     if(print){
       bob=sy0-(py+16)+dw*(10/320)+inkMove.bob;
-      sw=dw*(isPlayer? .29:.31);
+      sw=dw*(isPlayer? .29:.31)*Math.max(.7,1+inkMove.bob/dw);
       px+=inkMove.reach;
       if(isPlayer){
         ctx.save();ctx.globalAlpha*=.28;
@@ -22167,7 +22355,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         var tsp = engravedSprites && EMBER.full(state.variant||state.cls) || (fableSprites
           ? COMBAT_ART.pose(state.variant || state.cls, true, "dodge", afterimage.pose, streakTool)
           : SP[avatar].h);
-        var size = engravedSprites?(state.survival?41:22):fableSprites ? (nocturneRun()?39:24) : 16, correction = (size - 16) / 2;
+        var size = engravedSprites?TILE*EMBER.heroSize():fableSprites ? (nocturneRun()?39:24) : 16, correction = (size - 16) / 2;
         ctx.save(); ctx.translate(Math.round(afterimage.x * TILE) + 8, Math.round(afterimage.y * TILE) + 16);
         if ((fableSprites || engravedSprites) && afterimage.face < 0) ctx.scale(-1, 1);
         ctx.drawImage(tsp, -8 - correction, -size, size, size); ctx.restore();
@@ -22604,7 +22792,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     return window.innerWidth > window.innerHeight * 1.15 && (window.innerHeight <= 560 || coarse);
   }
   function resize() {
-    var wl = wantLandscape();
+    var wl = wantLandscape(), wideInk = engravedSprites && state && state.survival;
     if (wl !== document.body.classList.contains("land")) { document.body.classList.toggle("land", wl); if (!wl) haltInput(); }
     var r = wrap.getBoundingClientRect();
     var dpr = window.devicePixelRatio || 1;
@@ -22620,7 +22808,9 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       rows = Math.min(H, Math.ceil(ah / tile));
     }
     if (ISO) {
-      var zu = wl ? [285, 235, 190][zoomIdx] : [430, 360, 300][zoomIdx], unitCss = wl ? ah / zu : aw / zu;
+      var zu = wl ? [285, 235, 190][zoomIdx] : [430, 360, 300][zoomIdx];
+      if (wideInk) zu *= wl ? 1.16 : 1.12;
+      var unitCss = wl ? ah / zu : aw / zu;
       var kk = Math.max(2, Math.min(8, Math.round(unitCss * dpr))), vwU = Math.ceil(aw / unitCss), vhU = Math.ceil(ah / unitCss);
       view.cols = Math.ceil(vwU / TILE); view.rows = Math.ceil(vhU / TILE);
       canvas.width = view.cols * TILE * kk; canvas.height = view.rows * TILE * kk;
@@ -22633,12 +22823,14 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     }
     canvas.style.marginLeft = ""; canvas.style.marginTop = ""; wrap.style.overflow = "";
     if (state && state.survival) {
-      tile *= 0.62;
+      tile *= wideInk ? .52 : .62;
       cols = Math.min(W, Math.ceil(aw / tile));
       rows = Math.min(H, Math.ceil(ah / tile));
     }
     view.cols = cols; view.rows = rows;
     var k = Math.max(1, Math.min(state && state.survival ? (kCap || 4) : 6, Math.ceil(tile * dpr / TILE)));
+    // La surface visible augmente. Garder le même budget de pixels par qualité.
+    if (wideInk) k = Math.min(k, Math.max(1.5, Math.round((kCap || 4) * 2 * .52 / .62) / 2));
     if (canvas.width !== cols * TILE * k) canvas.width = cols * TILE * k;
     if (canvas.height !== rows * TILE * k) canvas.height = rows * TILE * k;
     canvas.style.width = (cols * tile) + "px";
@@ -23933,6 +24125,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
             else EMBER.warm(state.variant||state.cls,true);
           }
           document.body.classList.toggle("fable",fableSprites);
+          if(state){resize();camSnap=true;}
           try { localStorage.setItem(ENGRAVED_KEY, characterStyle); } catch (err) {}
         }
       } },
