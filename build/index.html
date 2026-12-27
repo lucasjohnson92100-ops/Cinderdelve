@@ -12861,7 +12861,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     var el = document.createElement("div"); el.id = "hsplash";
     var emb = ""; for (var k = 0; k < 22; k++) emb += '<i class="hs-ember" style="left:' + (Math.random() * 100).toFixed(1) + '%;animation-duration:' + (1.8 + Math.random() * 1.6).toFixed(2) + 's;animation-delay:' + (Math.random() * 1.6).toFixed(2) + 's;transform:scale(' + (0.5 + Math.random()).toFixed(2) + ')"></i>';
     el.innerHTML = '<div class="hs-glow"></div>' + emb + '<div class="hs-slash"></div><div class="hs-bar t"></div><div class="hs-bar b"></div><div class="hs-wrap shake"><div class="hs-fig"><canvas class="hs-fire"></canvas><img alt=""></div><div class="hs-txt"><div class="hs-pre"></div><div class="hs-name"></div><div class="hs-post">a sonné !</div><div class="hs-line"></div><div class="hs-cry"></div><div class="hs-map"></div></div></div>';
-    el.querySelector("img").src = EMBER.illustration(id,HERO_ART["h_" + id]);
+    el.querySelector("img").src = HERO_ART["h_" + id];
     el.querySelector(".hs-pre").textContent = "La vengeance " + de;
     el.querySelector(".hs-name").textContent = nm;
     var lw = Math.max.apply(null, nm.split(" ").map(function (w) { return w.length; })), port = innerHeight > innerWidth;
@@ -13198,7 +13198,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (!show) return;
     if (farmBtnKey !== state.variant) {
       farmBtnKey = state.variant;
-      var c = farmBtn.querySelector("canvas"), x = c.getContext("2d"), pt = FARM.portrait && FARM.portrait(state.variant), ac = FARM.accent ? FARM.accent(state.variant) : "#5a2a1c";
+      var c = farmBtn.querySelector("canvas"), x = c.getContext("2d"), pt = EMBER.portrait(state.variant) || FARM.portrait(state.variant), ac = FARM.accent ? FARM.accent(state.variant) : "#5a2a1c";
       x.clearRect(0, 0, 128, 128); x.save(); x.beginPath(); x.arc(64, 64, 64, 0, 6.2832); x.clip();
       var gb = x.createRadialGradient(64, 38, 4, 64, 64, 70); gb.addColorStop(0, FARM.lite(ac, 0.55)); gb.addColorStop(0.6, ac); gb.addColorStop(1, "#0c0408"); x.fillStyle = gb; x.fillRect(0, 0, 128, 128);
       if (pt) x.drawImage(pt, -4, -4, 136, 136); else { var sp = SP["an_" + state.variant]; if (sp) x.drawImage(sp.ph, 0, 0, 128, 128); }
@@ -13754,7 +13754,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       var old = document.getElementById("unlockfx"); if (old) old.remove();
       var el = document.createElement("div"); el.id = "unlockfx";
       el.innerHTML = '<div class="ul-card"><div class="ul-rays"></div><div class="ul-tag">Cage ouverte !</div><img alt=""><div class="ul-sub">Nouveau héros libéré</div><div class="ul-name"></div><div class="ul-cry"></div></div>';
-      el.querySelector("img").src = EMBER.illustration(id,HERO_ART["h_" + id] || HERO_ART["p_" + id] || "");
+      el.querySelector("img").src = HERO_ART["h_" + id] || HERO_ART["p_" + id] || "";
       el.querySelector(".ul-name").textContent = v.name;
       el.querySelector(".ul-cry").textContent = "« " + ((LORE.CRY && LORE.CRY[id]) || "Plus jamais au menu !") + " »";
       document.body.appendChild(el); sfx("levelup"); try { animalCry(id); } catch (e) {}
@@ -13793,8 +13793,8 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     h += '</div>';
     if (o.tip) h += '<div class="rc-tip">' + o.tip + '</div>';
     el.innerHTML = h;
-    var hi = el.querySelector(".rc-hero img"); hi.src = EMBER.illustration(id,HERO_ART["p_" + id] || ""); el.querySelector(".rc-hero b").textContent = v.name;
-    el.querySelectorAll(".rc-freed img").forEach(function (im) { im.src = EMBER.illustration(im.dataset.id,HERO_ART["p_" + im.dataset.id] || ""); });
+    var hi = el.querySelector(".rc-hero img"); hi.src = HERO_ART["p_" + id] || ""; el.querySelector(".rc-hero b").textContent = v.name;
+    el.querySelectorAll(".rc-freed img").forEach(function (im) { im.src = HERO_ART["p_" + im.dataset.id] || ""; });
     box.parentNode.insertBefore(el, box);
     setTimeout(function () { el.querySelectorAll("[data-w]").forEach(function (b) { b.style.width = b.dataset.w + "%"; }); }, 350);
     var targets = [o.waveN || 0, tsec, state.lvl || 1, state.kills || 0, o.gold || 0, score];
@@ -18261,7 +18261,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     function diamond(cx0, cy0, r, on) { x.beginPath(); x.moveTo(cx0, cy0 - r); x.lineTo(cx0 + r * 0.72, cy0); x.lineTo(cx0, cy0 + r); x.lineTo(cx0 - r * 0.72, cy0); x.closePath(); x.fillStyle = on ? "#ffd86a" : "rgba(20,14,24,0.8)"; x.fill(); x.strokeStyle = on ? "#fff3c0" : "rgba(240,228,200,0.4)"; x.lineWidth = 1; x.stroke(); }
     function portrait(who, cx0, cy0, r, big) {
       x.save(); x.beginPath(); x.arc(cx0, cy0, r, 0, 6.283); x.closePath(); x.fillStyle = who === "h" ? "#2a1e2a" : "#2a1414"; x.fill(); x.clip();
-      if (who === "h") { var pi = (engravedSprites && CLASSES[D.v]) ? (EMBER.portrait(D.v)||D.hero.front) : FARM.portrait(D.v); if (pi) x.drawImage(pi, cx0 - r * 1.1, cy0 - r * 1.05, r * 2.2, r * 2.2); }
+      if (who === "h") { var pi = EMBER.portrait(D.v) || (engravedSprites && CLASSES[D.v] ? D.hero.front : FARM.portrait(D.v)); if (pi) x.drawImage(pi, cx0 - r * 1.1, cy0 - r * 1.05, r * 2.2, r * 2.2); }
       else { var oi = (engravedSprites && EMBER.full(inkBossId())) || (fableSprites && D.ogre.paintedFrames && D.ogre.paintedFrames[0]) || ogreArt().f[0], os = Math.min(oi.width, oi.height * 0.56); x.drawImage(oi, (oi.width - os) / 2, oi.height * 0.02, os, os, cx0 - r * 1.1, cy0 - r * 1.1, r * 2.2, r * 2.2); }
       x.restore();
       x.strokeStyle = big ? "#ffe9a8" : who === "h" ? "rgba(" + D.col + ",0.8)" : "rgba(255,90,70,0.8)"; x.lineWidth = big ? 3 : 1.5; x.beginPath(); x.arc(cx0, cy0, r, 0, 6.283); x.stroke();
@@ -19724,7 +19724,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     if (scene === "revive") {
       var stage = document.createElement("div"), portrait = new Image();
       stage.className = "shrine";
-      portrait.src=EMBER.illustration(state.variant,HERO_ART["h_" + state.variant] || HERO_ART.h_cocotte);
+      portrait.src=HERO_ART["h_" + state.variant] || HERO_ART.h_cocotte;
       portrait.alt = (SURV_VARIANTS[state.variant] || SURV_VARIANTS.cocotte).name;
       stage.appendChild(portrait);
       overlay.querySelector(".box").prepend(stage);
@@ -20165,13 +20165,12 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     x.globalCompositeOperation = "destination-in"; var g = x.createLinearGradient(0, N * 0.72, 0, N); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, N, N);
     return (HPFADE[key] = c);
   }
+  // Les fiches et le carnet conservent les portraits illustrés dans tous les styles.
   function hpPortrait(cv, id, locked) {
-    var him = EMBER.portrait(id);
-    if(!him && engravedSprites)EMBER.refresh(cv,id,locked);
-    if(!engravedSprites)him=typeof ARTX!=="undefined" && ARTX.get("p_"+id);
+    var him = typeof ARTX !== "undefined" && ARTX.get("p_" + id);
     if (him && him.width) {
       var x2 = cv.getContext("2d"), W3 = cv.width, cy = W3 * 0.55, r = W3 * 0.4, ac2 = locked ? "#2a2238" : FARM.accent(id);
-      var fig = hpFaded(locked ? silh(him, "#120c1c") : him, (engravedSprites?"ink/":"")+id+(locked?"L":""));
+      var fig = hpFaded(locked ? silh(him, "#120c1c") : him, id + (locked ? "L" : ""));
       x2.clearRect(0, 0, W3, W3);
       var gb2 = x2.createRadialGradient(W3 / 2, cy - r * 0.5, 2, W3 / 2, cy, r * 1.1); gb2.addColorStop(0, FARM.lite(ac2, 0.5)); gb2.addColorStop(0.6, ac2); gb2.addColorStop(1, "#0a0408");
       x2.fillStyle = gb2; x2.beginPath(); x2.arc(W3 / 2, cy, r, 0, 6.2832); x2.fill();
@@ -20181,7 +20180,6 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
       return;
     }
     var x = cv.getContext("2d"), W2 = cv.width, pt = FARM.portrait(id), ac = locked ? "#2a2238" : FARM.accent(id);
-    if (engravedSprites) pt = FARM.custom(id, {}, true) || pt;
     x.clearRect(0, 0, W2, W2); x.save(); x.beginPath(); x.arc(W2 / 2, W2 / 2, W2 / 2 - 2, 0, 6.2832); x.clip();
     var gb = x.createRadialGradient(W2 / 2, W2 * 0.3, 2, W2 / 2, W2 / 2, W2 * 0.56); gb.addColorStop(0, FARM.lite(ac, 0.5)); gb.addColorStop(0.6, ac); gb.addColorStop(1, "#0a0408"); x.fillStyle = gb; x.fillRect(0, 0, W2, W2);
     if (pt) x.drawImage(locked ? silh(pt, "#120c1c") : pt, -W2 * 0.03, -W2 * 0.03, W2 * 1.06, W2 * 1.06);
@@ -20226,21 +20224,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     document.getElementById("hp-ult").innerHTML = surv ? "<b>Ultime ⚡ · " + u.name + "</b><br>" + u.desc : "<b>Bonus en Mode Survie</b><br>Pouvoir et ultime uniques";
     var htr = document.getElementById("hp-trait"), HTd = HERO_TRAITS[id]; htr.style.display = surv && HTd ? "" : "none"; if (surv && HTd) htr.innerHTML = "<b>Trait · " + HTd.name + "</b><br>" + HTd.desc + "<br><small>Arme de départ : " + SURV_WEAPONS[HTd.w].name + "</small>";
     if (hpAnim) { clearInterval(hpAnim); hpAnim = null; }
-    if (engravedSprites) {
-      var startPose=performance.now(), ctxCard=big.getContext("2d");
-      function showInkPose(){
-        if(!el.classList.contains("show") || !engravedSprites){
-          clearInterval(hpAnim);hpAnim=null;return;
-        }
-        var t=performance.now(), age=(t-startPose)%5200;
-        var action=age<1900?"idle":age<3238?"walk":age<3578?"wind":age<3798?"strike":"idle";
-        var frame=EMBER.duel(id,action,0,t-startPose,false);
-        if(!frame){hpPortrait(big,id,false);return;}
-        ctxCard.clearRect(0,0,big.width,big.height);
-        ctxCard.drawImage(frame,0,0,big.width,big.height);
-      }
-      hpAnim=setInterval(showInkPose,1000/40);showInkPose();
-    } else if (FARM.portrait) hpPortrait(big, id, false);
+    if (FARM.portrait) hpPortrait(big, id, false);
     else { var fr2 = FARM.frames(id), k = 0, x = big.getContext("2d"); var frame = function () { x.clearRect(0, 0, 192, 192); x.drawImage(fr2[[0, 1, 0, 2][k++ % 4]], 0, 0, 192, 192); }; frame(); hpAnim = setInterval(frame, 180); }
     document.getElementById("hp-go").onclick = function () {
       if (hpAnim) { clearInterval(hpAnim); hpAnim = null; } el.classList.remove("show", "det");
@@ -23845,7 +23829,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
     });
   }
   var _vecPortrait = FARM.portrait;
-  FARM.portrait = function (id) { return EMBER.portrait(id) || ARTX.get("p_" + id) || _vecPortrait(id); };
+  FARM.portrait = function (id) { return ARTX.get("p_" + id) || _vecPortrait(id); };
   /* ================= ÉCRAN TITRE : l'escouade en ombres chinoises devant la ferme en feu ================= */
   (function titleArt() {
     var ts = document.getElementById("tap-start"), cv = document.getElementById("ts-cv"); if (!ts || !cv) return;
@@ -24180,7 +24164,7 @@ TRACKS.t4 = { bpm: 76, leadVol: 0.06, arpVol: 0.05, bassVol: 0.18, pad: 0.05, le
         if (!cd) { cd = document.createElement("div"); cd.id = "cx-card"; el.appendChild(cd); cd.onclick = function () { cd.classList.remove("show"); }; }
         var v = SURV_VARIANTS[id], pw = v.pw || {}, u = (typeof ULTS !== "undefined" && ULTS[id]) || {}, rr = typeof rankOf === "function" ? rankOf(id) : 0;
         cd.innerHTML = '<div class="cc-box"><img alt=""><div class="cc-t"><h3></h3><i></i><div class="cc-pw"></div><div class="cc-ult"></div><div class="cc-rk"></div><small style="opacity:.7">Touche pour fermer</small></div></div>';
-        cd.querySelector("img").src=EMBER.illustration(id,HERO_ART["h_" + id] || "");
+        cd.querySelector("img").src=HERO_ART["h_" + id] || "";
         cd.querySelector("h3").textContent = v.name;
         cd.querySelector("i").textContent = "« " + BIO[id] + " »";
         cd.querySelector(".cc-pw").innerHTML = "<b>Pouvoir · </b>"; cd.querySelector(".cc-pw").appendChild(document.createTextNode((pw.name || "") + " — " + (pw.desc || "")));
